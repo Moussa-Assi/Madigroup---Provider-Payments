@@ -50,6 +50,7 @@ main{padding:16px max(3vw,14px) 50px;max-width:1400px;margin:0 auto}
 .filters select,.filters input{min-height:34px;font-size:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:6px 10px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
+th.srt{cursor:pointer;user-select:none}th.srt:hover{color:var(--ink,#111)}th.srt[data-sort]:not([data-sort=''])::after{content:' ' attr(data-sort);color:var(--acc)}.tfr th{padding:4px 6px 8px;border-bottom:1px solid var(--line)}.tfr input,.tfr select{width:100%;min-width:60px;font:inherit;font-size:12px;font-weight:400;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel,#fff);min-height:auto}.tfc{display:flex;gap:8px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);min-height:0}.tfc:empty{display:none}
 th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
@@ -159,6 +160,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Filtrar':'Filter','> dd/mm/aaaa':'> dd/mm/yyyy','Todos':'All','Ordenar':'Sort','Limpar filtros':'Clear filters',
 'Faturas a pagar':'Invoices to pay','Saldo sem IVA':'Balance without VAT','Desconto':'Discount','Pago':'Paid','Total das faturas (MT)':'Invoices total (MT)','Valor pago (MT)':'Amount paid (MT)','Liquidar: a diferença é desconto e as faturas ficam pagas':'Settle: the difference is a discount and the invoices become paid','✓ Faturas ficam pagas':'✓ Invoices become paid','Sem faturas em aberto.':'No open invoices.',
 'Total sem IVA (a pagar)':'Total without VAT (to pay)','Total com IVA':'Total with VAT','IVA':'VAT','Sem IVA':'Without VAT','Com IVA':'With VAT',
 'Ler PDF da fatura':'Read invoice PDF(s)','Anexe o PDF da fatura (ou vários PDFs de uma vez: uma fatura por PDF). O sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.':'Attach the invoice PDF (or several PDFs at once: one invoice per PDF). The system reads the no., date, company, subtotal and lines, and warns about duplicates.','Ficheiro':'File','Viatura / trabalho':'Vehicle / work','Avisos':'Warnings','Criar faturas marcadas':'Create ticked invoices','Desmarque o que não quer criar. Os marcados a vermelho têm avisos.':'Untick what you do not want to create. Red items have warnings.','Nada marcado':'Nothing ticked','Sem nº da fatura':'No invoice number','Linhas ≠ subtotal':'Lines ≠ subtotal','Subtotal + IVA ≠ total':'Subtotal + VAT ≠ total','PDF sem texto (digitalizado)':'PDF has no text (scanned)','Viatura repetida nesta seleção':'Vehicle repeated in this selection','IVA %':'VAT %','A ler o PDF…':'Reading the PDF…','Não consegui ler o PDF':'Could not read the PDF','Leitura do PDF':'PDF reading','PDF sem texto (digitalizado) — preencha à mão':'PDF has no text (scanned) — fill in by hand','✓ Totais conferem':'✓ Totals match',
@@ -396,10 +398,44 @@ function alerts(pid){const A=[],add=(sev,t,open,p)=>A.push({sev,t,open,pid:p});
 
 /* ---------- rendering ---------- */
 let rq=0;const render=()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;draw()})};
+/* table headers: click to sort, filter row under the header (all lists in the main page) */
+const TS={};
+function cellVal(td){const t=(td?.innerText||'').trim().split('\n')[0].trim();let m;
+ if(m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})/))return{v:+(m[3]+m[2]+m[1]),num:true,t};
+ const c=t.replace(/\s*MT$/,'').replace(/,/g,'').replace(/^[−–]/,'-');if(c!==''&&/^-?\d+(\.\d+)?%?$/.test(c))return{v:parseFloat(c),num:true,t};
+ return{v:t.toLowerCase(),num:false,t}}
+const fold=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function tfMatch(td,f){if(!f)return true;const c=cellVal(td),m=f.trim().match(/^([<>]=?|=)\s*(\S+)$/);
+ if(m&&c.num){const d=m[2].match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/),x=d?+(d[3]+d[2].padStart(2,'0')+d[1].padStart(2,'0')):parseFloat(m[2].replace(/,/g,'')),v=c.v;return m[1]==='>'?v>x:m[1]==='<'?v<x:m[1]==='>='?v>=x:m[1]==='<='?v<=x:v===x}
+ if(f.startsWith('=='))return fold(c.t)===fold(f.slice(2));return fold(td?.innerText||'').includes(fold(f))}
+function tfApply(tb,st){const body=tb.tBodies[0];if(!body)return;const rows=[...body.rows].filter(r=>!r.dataset.fix);
+ if(st.col!=null){const k=st.col,d=st.dir;rows.sort((a,b)=>{const x=cellVal(a.cells[k]),y=cellVal(b.cells[k]);const r=x.num&&y.num?x.v-y.v:String(x.v).localeCompare(String(y.v),'pt',{numeric:true});return r*d});rows.forEach(r=>body.appendChild(r));[...body.rows].filter(r=>r.dataset.fix).forEach(r=>body.appendChild(r))}
+ let shown=0;for(const r of rows){const ok=Object.entries(st.f).every(([k,f])=>tfMatch(r.cells[+k],f));r.style.display=ok?'':'none';if(ok)shown++}
+ const head=tb.tHead.rows[0];[...head.cells].forEach((th,k)=>{th.dataset.sort=st.col===k?(st.dir>0?'▲':'▼'):''});
+ const cnt=tb._cnt;const act=Object.values(st.f).some(Boolean);if(cnt)cnt.innerHTML=act?`<span>${shown} / ${rows.length}</span> <button class="btn sm" data-tfclear>Limpar filtros</button>`:''}
+function enhanceTables(){const K=V.p+'|'+V.tab+'|'+(($('#q')||{}).value||'');
+ [...$('#main').querySelectorAll('table')].forEach((tb,idx)=>{if(!tb.tHead||!tb.tBodies[0]||tb.tBodies[0].rows.length<2||tb.dataset.tf)return;tb.dataset.tf=1;
+  const key=K+'|'+idx,st=TS[key]||(TS[key]={col:null,dir:1,f:{}}),head=tb.tHead.rows[0],cols=head.cells.length,body=tb.tBodies[0];
+  [...body.rows].forEach(r=>{if(r.cells.length!==cols||[...r.cells].some(c=>c.colSpan>1))r.dataset.fix=1});
+  const data=[...body.rows].filter(r=>!r.dataset.fix);
+  [...head.cells].forEach((th,k)=>{if(!th.innerText.trim())return;th.classList.add('srt');th.title='Ordenar';th.onclick=()=>{st.dir=st.col===k?-st.dir:1;st.col=k;tfApply(tb,st)}});
+  const fr=document.createElement('tr');fr.className='tfr';
+  for(let k=0;k<cols;k++){const th=document.createElement('th');const h=head.cells[k];if(h.innerText.trim()&&!h.querySelector('input')){
+    const vals=[...new Set(data.map(r=>(r.cells[k]?.innerText||'').trim().split('\n')[0].trim()).filter(Boolean))];const nums=vals.length&&vals.every(v=>cellVal({innerText:v}).num);
+    if(!nums&&vals.length>1&&vals.length<=8&&data.length>3){th.innerHTML=`<select data-tfc="${k}"><option value="">${esc(tr('Todos'))}</option>${vals.sort().map(v=>`<option value="==${esc(v)}" ${st.f[k]==='=='+v?'selected':''}>${esc(v)}</option>`).join('')}</select>`}
+    else th.innerHTML=`<input data-tfc="${k}" placeholder="${nums?(/\d{2}\/\d{2}\/\d{4}/.test(vals[0])?'> dd/mm/aaaa':'> < ='):'Filtrar'}" value="${esc(st.f[k]||'')}">`}fr.appendChild(th)}
+  tb.tHead.appendChild(fr);
+  const wrap=tb.closest('.scroll')||tb;if(!wrap.previousElementSibling?.classList?.contains('tfc')){const c=document.createElement('div');c.className='tfc';wrap.before(c)}tb._cnt=wrap.previousElementSibling;
+  fr.addEventListener('input',e=>{const k=e.target.dataset.tfc;if(k==null)return;st.f[k]=e.target.value;tfApply(tb,st)});
+  fr.addEventListener('change',e=>e.stopPropagation());fr.addEventListener('click',e=>e.stopPropagation());
+  (wrap.previousElementSibling).addEventListener('click',e=>{if(e.target.dataset.tfclear!=null){st.f={};fr.querySelectorAll('[data-tfc]').forEach(x=>x.value='');tfApply(tb,st)}});
+  if(st.col!=null||Object.values(st.f).some(Boolean))tfApply(tb,st)})}
 function draw(){drawChips();drawBanner();const q=$('#q').value.trim();const m=$('#main');
  if(!loaded){m.innerHTML='<div class="empty">A carregar…</div>';return}
  
- m.innerHTML=isWH()?viewWH(V.p):q?viewSearch(q):V.p==='painel'?viewPainel():viewProv(V.p)}
+ const fk=document.activeElement?.dataset?.tfc,fp=document.activeElement?.selectionStart;
+ m.innerHTML=isWH()?viewWH(V.p):q?viewSearch(q):V.p==='painel'?viewPainel():viewProv(V.p);try{enhanceTables()}catch(e){console.warn(e)}
+ if(fk!=null){const el=m.querySelector(`input[data-tfc="${fk}"]`);if(el){el.focus();try{el.setSelectionRange(fp,fp)}catch(e){}}}}
 function drawBanner(){const A=loaded?(isWH()?trAlerts():alerts()):[],bad=A.filter(a=>a.sev==='bad');const b=$('#bannerBox');
  b.innerHTML=bad.length?`<div class="banner"><span>⚠ ${bad.length} ${bad.length===1?'ponto crítico':'pontos críticos'}: ${esc(bad[0].t)}${bad.length>1?' …':''}</span><button data-go="painel">Resolver agora</button></div>`:''}
 function drawChips(){const c=$('#chips');if(isWH()){c.innerHTML=`<button class="chip on"><b>${esc(prov(V.p).name)}</b><span>transferências</span></button>`;return}const ps=[...S.providers].sort((a,b)=>(a.order??99)-(b.order??99));
