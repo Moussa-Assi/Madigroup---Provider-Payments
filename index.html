@@ -29,6 +29,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.sm{min-height:30px;padding:3px 9px;font-size:12.5px}.btn.link{border:0;background:none;color:var(--info);padding:4px}
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:focus-visible{outline:3px solid #7fa6ff;outline-offset:1px}
 .cos{display:flex;gap:8px;overflow-x:auto;padding:12px 0 0;scrollbar-width:thin}.co{flex:none;display:flex;align-items:center;gap:6px;border:1px solid #ffffff40;background:transparent;color:#ffffffd0;padding:6px 12px;border-radius:10px;cursor:pointer;font-size:13px;min-height:40px}.co img{height:26px;width:auto}.co b{font-weight:600}.co.on{background:#fff;color:#1e3a5f;border-color:#fff}.co:hover{border-color:#fff}
+@media print{*{-webkit-print-color-adjust:economy!important;print-color-adjust:economy!important}body{background:#fff!important;color:#000}.band,header,.top,#bannerBox,.cos,.chips,.lang,#newBtn,#expBtn,#setBtn,#outBtn,.search,.btn,.filters,.tfr,.tfc,#drawer,#ov,.ai{display:none!important}.card,.kpi,.kpi.hot{background:#fff!important;color:#000!important;border:1px solid #bbb!important;box-shadow:none!important}.kpi.hot *{color:#000!important}.pill,.badge{background:#fff!important;color:#000!important;border:1px solid #999}th{color:#1e3a5f!important;border-bottom:1px solid #1e3a5f}#printHead{display:flex!important}table{font-size:9px;width:100%!important}.scroll{overflow:visible!important;max-height:none!important}main,#main,.wrap{max-width:none!important;padding:0!important;margin:0!important}td,th{padding:3px 4px!important;white-space:normal!important}}
+@page{size:A4 landscape;margin:10mm}
+#printHead{display:none;align-items:center;gap:12px;border-bottom:2px solid #1e3a5f;padding:0 0 8px;margin:0 0 12px;color:#1e3a5f}#printHead img{height:34px}#printHead b{font-size:18px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:16px 0 0;scrollbar-width:thin}
 .chip{flex:none;border:0;background:transparent;color:#ffffffc0;padding:8px 12px 10px;border-radius:9px 9px 0 0;cursor:pointer;text-align:left;min-height:40px;font-size:13px}
 .chip b{display:block;font-weight:600;color:#fff}.chip span{font-size:11.5px}
@@ -456,7 +459,7 @@ function draw(){drawCos();drawChips();drawBanner();const q=$('#q').value.trim();
  if(!loaded){m.innerHTML='<div class="empty">A carregar…</div>';return}
  
  const fk=document.activeElement?.dataset?.tfc,fp=document.activeElement?.selectionStart;
- m.innerHTML=isWH()?viewWH(V.p):q?viewSearch(q):V.p==='painel'?viewPainel():viewProv(V.p);try{enhanceTables()}catch(e){console.warn(e)}
+ m.innerHTML=printHead()+(isWH()?viewWH(V.p):q?viewSearch(q):V.p==='painel'?viewPainel():viewProv(V.p));try{enhanceTables()}catch(e){console.warn(e)}
  if(fk!=null){const el=m.querySelector(`input[data-tfc="${fk}"]`);if(el){el.focus();try{el.setSelectionRange(fp,fp)}catch(e){}}}}
 function drawBanner(){const A=loaded?(isWH()?trAlerts():alerts()):[],bad=A.filter(a=>a.sev==='bad');const b=$('#bannerBox');
  b.innerHTML=bad.length?`<div class="banner"><span>⚠ ${bad.length} ${bad.length===1?'ponto crítico':'pontos críticos'}: ${esc(bad[0].t)}${bad.length>1?' …':''}</span><button data-go="painel">Resolver agora</button></div>`:''}
@@ -471,6 +474,7 @@ function coFilter(k,rows){if(!V.co||!['invoices','payments','records'].includes(
  return rows.filter(r=>coCode(r.company||(r.invId?invCo(r.invId):''))===V.co)}
 function applyCo(){for(const k of ['invoices','payments','records'])if(RAW[k])S[k]=coFilter(k,RAW[k])}
 function setCo(c){V.co=c;try{localStorage.setItem('pp_co',c)}catch{}applyCo();draw()}
+function printHead(){const C=V.co?[V.co]:['CP','KI','GM'];return`<div id="printHead">${C.map(c=>`<img src="${LOGO[c]}" alt="">`).join('')}<div><b>${V.co?esc(CO_NAME[V.co]):'MADI GROUP'}</b><div style="font-size:12px">${esc(V.p==='painel'?tr('Painel'):prov(V.p).name)} · ${dd(today())}</div></div></div>`}
 function drawCos(){const b=$('#cos');if(!b)return;const lg=(c,on)=>`<img src="${on?LOGO[c]:LOGOW[c]}" alt="${CO_NAME[c]}" title="${CO_NAME[c]}">`;
  b.innerHTML=`<button class="co ${!V.co?'on':''}" data-co="">${lg('CP',!V.co)}${lg('KI',!V.co)}${lg('GM',!V.co)}<b>Madi Group</b></button>`+['CP','KI','GM'].map(c=>`<button class="co ${V.co===c?'on':''}" data-co="${c}">${lg(c,V.co===c)}<b>${c==='CP'?'Casa Perfumaria':CO_NAME[c]}</b></button>`).join('')}
 function drawChips(){const c=$('#chips');if(isWH()){c.innerHTML=`<button class="chip on"><b>${esc(prov(V.p).name)}</b><span>transferências</span></button>`;return}const ps=[...S.providers].sort((a,b)=>(a.order??99)-(b.order??99));
@@ -719,11 +723,11 @@ function stmData(){readForm(cur.o);const x=cur.o,p=prov(x.pid),P=stmPlan(),EN_=L
 const f2=v=>(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 /* document header: company logo by the selected company tab, or the 3 logos + MADI GROUP */
 const LOGO_R={CP:154/112,KI:142/104,GM:154/84};
-function pdfHead(doc,title,sub,right){const W=doc.internal.pageSize.getWidth(),navy=[30,58,95];doc.setFillColor(...navy);doc.rect(0,0,W,30,'F');
- const C=V.co?[V.co]:['CP','KI','GM'];let xx=12;for(const c of C){const h=V.co?16:11,w=h*LOGO_R[c];try{doc.addImage(LOGOW[c],'PNG',xx,V.co?7:9.5,w,h)}catch(e){}xx+=w+4}
- doc.setDrawColor(255);doc.setLineWidth(0.3);doc.line(xx+1,7,xx+1,23);const tx=xx+6;doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(V.co?15:13);doc.text(title,tx,13.5);
+function pdfHead(doc,title,sub,right){const W=doc.internal.pageSize.getWidth(),navy=[30,58,95];
+ const C=V.co?[V.co]:['CP','KI','GM'];let xx=12;for(const c of C){const h=V.co?16:11,w=h*LOGO_R[c];try{doc.addImage(LOGO[c],'PNG',xx,V.co?7:9.5,w,h)}catch(e){}xx+=w+4}
+ doc.setDrawColor(...navy);doc.setLineWidth(0.3);doc.line(xx+1,7,xx+1,23);const tx=xx+6;doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(V.co?15:13);doc.text(title,tx,13.5);
  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text(V.co?CO_NAME[V.co]+' · Madi Group':'MADI GROUP'+(sub?' · '+sub:''),tx,20.5);
- doc.setFontSize(8.5);(right||[]).forEach((t,k)=>doc.text(t,W-12,13.5+k*7,{align:'right'}));doc.setTextColor(0)}
+ doc.setFontSize(8.5);(right||[]).forEach((t,k)=>doc.text(t,W-12,13.5+k*7,{align:'right'}));doc.setDrawColor(...navy);doc.setLineWidth(0.6);doc.line(10,29,W-10,29);doc.setLineWidth(0.2);doc.setTextColor(0)}
 async function loadJsPDF(){if(window.jspdf&&window.jspdf.jsPDF&&window.jspdf.jsPDF.API.autoTable)return;const L=u=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
  if(!window.jspdf)await L('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await L('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
 async function stmPdf(){const{x,p,P,T,cos,ref}=stmData();if(!P.rows.length)return toast('Marque pelo menos uma fatura');try{await loadJsPDF()}catch(e){return toast('Não consegui carregar o gerador de PDF')}
@@ -736,7 +740,7 @@ async function stmPdf(){const{x,p,P,T,cos,ref}=stmData();if(!P.rows.length)retur
  doc.autoTable({startY:72,head:[[T('Nº','No.'),T('Data','Date'),T('Descrição','Description'),T('Empresa','Company'),T('Valor','Amount'),T('Pago','Paid'),T('Saldo','Balance'),T('Desconto','Discount'),T('A pagar','To pay'),T('Estado','Status')]],
   body:P.rows.map(r=>[r.i.no,dd(r.i.date),r.i.descr||'',r.i.company||'',f2(r.val),f2(r.paid),f2(r.bal),r.disc?'- '+f2(r.disc):'—',f2(r.pay),T(r.paid>0.005?'Parcial':'Por pagar',r.paid>0.005?'Partly paid':'Unpaid')]),
   foot:[[{content:'TOTAL',colSpan:4},f2(P.val),f2(P.paid),f2(P.tot),P.disc?'- '+f2(P.disc):'—',f2(P.agreed),'']],
-  styles:{fontSize:8,cellPadding:1.8,valign:'middle'},headStyles:{fillColor:navy,textColor:255,fontStyle:'bold'},footStyles:{fillColor:[232,236,243],textColor:0,fontStyle:'bold'},alternateRowStyles:{fillColor:[247,248,250]},
+  styles:{fontSize:8,cellPadding:1.8,valign:'middle'},theme:'plain',headStyles:{fillColor:false,textColor:navy,fontStyle:'bold',lineWidth:{bottom:0.5},lineColor:navy},bodyStyles:{lineWidth:{bottom:0.1},lineColor:[200,200,200]},footStyles:{fillColor:false,textColor:0,fontStyle:'bold',lineWidth:{top:0.5},lineColor:navy},
   didParseCell:d=>{if(d.column.index>=4&&d.column.index<=8)d.cell.styles.halign='right'},columnStyles:{0:{cellWidth:12},1:{cellWidth:18},2:{cellWidth:38},3:{cellWidth:20},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right',fontStyle:'bold'},9:{cellWidth:16}},margin:{left:10,right:10}});
  let y=doc.lastAutoTable.finalY+8;doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...grey);
  const notes=[T('Valores em Meticais (MT), sem IVA.','Amounts in Meticais (MT), without VAT.'),P.disc?T(`Desconto acordado de ${f2(P.disc)} MT (${f2(P.pct)}%), repartido por cada fatura proporcionalmente ao saldo.`,`Agreed discount of ${f2(P.disc)} MT (${f2(P.pct)}%), split over each invoice in proportion to its balance.`):'',T('Com este pagamento as faturas acima ficam liquidadas.','With this payment the invoices above are settled in full.'),x.note||''].filter(Boolean);
