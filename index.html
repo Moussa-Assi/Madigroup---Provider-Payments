@@ -160,6 +160,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Trabalhos por tipo — comparação de preços':'Jobs by type — price comparison','Preço por m² quando a medida é conhecida; senão preço unitário para a mesma medida. ✎ junta trabalhos com nomes diferentes.':'Price per m² when the size is known; otherwise unit price for the same size. ✎ merges jobs with different names.','Trabalho':'Job','Vezes':'Times','Qtd total':'Total qty','Total sem IVA':'Total without VAT','Mín. /m²':'Min /m²','Máx. /m²':'Max /m²','Média /m²':'Avg /m²','Mín. unit.':'Min unit','Máx. unit.':'Max unit','Última':'Last','Todos os trabalhos pedidos':'All jobs ordered','Fatura':'Invoice','Medida':'Size','Preço unit.':'Unit price','Preço /m²':'Price /m²','vs anterior':'vs previous','Mais barato antes':'Cheaper before','primeira vez':'first time','Renomear / juntar':'Rename / merge','Nome do trabalho (use o mesmo nome para juntar trabalhos iguais):':'Job name (use the same name to merge identical jobs):',
 'Sem subtotal':'No subtotal','Sem total':'No total',
 'tudo é CPCM; marque só o que é da 2AM':'everything is CPCM; tick only what belongs to 2AM','Fatura inteira é da 2AM':'Whole invoice belongs to 2AM',
 'Divisão CPCM / 2AM':'CPCM / 2AM split','marque o que é da 2AM':'tick what belongs to 2AM','Ou valor 2AM manual (antes do desconto, sem IVA)':'Or manual 2AM amount (before discount, without VAT)','(fatura inteira)':'(whole invoice)','Valor 2AM (sem IVA)':'2AM amount (without VAT)',
@@ -211,6 +212,8 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^vs fatura (\S+) · (.+)$/,m=>`vs invoice ${m[1]} · ${m[2]}`],
+[/^fatura (\S+) · (\d{2}\/\d{2}\/\d{4})$/,m=>`invoice ${m[1]} · ${m[2]}`],
 [/^(\d+) fatura\(s\) · pago (.+) · saldo (.+) · sem IVA$/,m=>`${m[1]} invoice(s) · paid ${m[2]} · balance ${m[3]} · without VAT`],
 [/^Retirar a fatura nº (\S+) da conta da 2AM\?$/,m=>`Remove invoice no. ${m[1]} from the 2AM account?`],
 [/^Não gravou: (.+)$/,m=>`Not saved: ${m[1]}`],
@@ -510,10 +513,42 @@ function ccRows(pid){const E=[...S.invoices.filter(i=>i.pid===pid).map(i=>({d:i.
  let s=0;return E.map(e=>({...e,s:s+=e.db-e.cr}))}
 function tabCC(pid){const E=ccRows(pid);return`<div class="filters"><button class="btn sm" data-act="expCC">Exportar extrato (Excel)</button><span class="sub" style="align-self:center">Compare este extrato com o que o prestador envia.</span></div>
  ${E.length?`<div class="scroll"><table><thead><tr><th>Data</th><th>Movimento</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr></thead><tbody>${E.map(e=>`<tr><td>${dd(e.d)}</td><td>${esc(e.t)}</td><td class="num">${e.db?mt0(e.db):''}</td><td class="num">${e.cr?mt0(e.cr):''}</td><td class="num"><b>${mt0(e.s)}</b></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem movimentos.</div>'}`}
+
+/* job price history: every invoice line (from the PDF notes) with job, size, m² and comparison with earlier jobs */
+const jobKey=t=>fold(t).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function splitSize(desc){let d=String(desc||'').trim(),size='',w=null,h=null;const parts=d.split(' · ');
+ const num='(\\d+(?:[.,]\\d+)?)';const re=new RegExp('^'+num+'\\s*[x×]\\s*'+num+'(?:\\s*[x×]\\s*'+num+')?\\s*');
+ let m=d.match(re);if(m){size=m[0].trim();d=d.slice(m[0].length).replace(/^·\s*/,'').trim()}
+ else if((m=d.match(/^(A[0-9]|A\d\+?)\b\s*(·\s*)?/i))){size=m[1].toUpperCase();d=d.slice(m[0].length).trim()}
+ else if(parts.length>1&&/\d/.test(parts[0])&&parts[0].length<20){size=parts[0];d=parts.slice(1).join(' · ')}
+ if(m&&m[1]&&m[2]&&!m[3]){const cm=v=>{const x=parseFloat(v.replace(',','.'));return x<=10&&/[.,]/.test(v)?x*100:x};w=cm(m[1]);h=cm(m[2])}
+ const A={A6:10.5*14.8,A5:14.8*21,A4:21*29.7,A3:29.7*42,A2:42*59.4,A1:59.4*84,A0:84*118.9};if(!w&&A[size]){w=1;h=A[size]}
+ return{size,job:d||String(desc||''),area:w&&h?Math.round(w*h)/10000:null}}
+function jobRows(pid){const N=S.settings.jobNames||{},out=[];
+ for(const i of S.invoices.filter(x=>x.pid===pid))invLines(i).forEach((l,k)=>{const z=splitSize(l.desc),raw=jobKey(z.job),name=N[raw]||z.job,q=n(String(l.q).replace(/\s/g,'').replace(',','.')),pu=q?l.t/q:l.t;
+  out.push({i,k,date:i.date,raw,key:jobKey(name),name,size:z.size,area:z.area,q,pu:Math.round(pu*100)/100,t:l.t,m2:z.area?Math.round(pu/z.area*100)/100:null})});
+ out.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.i.no).localeCompare(String(b.i.no),'pt',{numeric:true}));
+ const seen={};for(const r of out){const prev=seen[r.key]||[];const cmp=x=>r.m2!=null&&x.m2!=null?['m2',x.m2,r.m2]:(r.size&&x.size===r.size?['pu',x.pu,r.pu]:null);
+  const last=[...prev].reverse().find(cmp),best=prev.filter(cmp).sort((a,b)=>cmp(a)[1]-cmp(b)[1])[0];
+  if(last){const[c,a,b]=cmp(last);let pct=a?Math.round((b-a)/a*1000)/10:0;if(Math.abs(pct)<0.5)pct=0;r.vs={pct,by:c,ref:last}}
+  if(best){const[c,a,b]=cmp(best);if(a<b*0.99)r.cheaper={by:c,v:a,ref:best}}
+  (seen[r.key]=prev).push(r)}
+ return out}
+function tabJobs(pid){const J=jobRows(pid);if(!J.length)return'';const G={};for(const r of J)(G[r.key]=G[r.key]||{name:r.name,rows:[]}).rows.push(r);
+ const sum=Object.values(G).map(g=>{const m=g.rows.filter(r=>r.m2!=null).map(r=>r.m2),u=g.rows.map(r=>r.pu),last=g.rows[g.rows.length-1];return{...g,c:g.rows.length,q:g.rows.reduce((s,r)=>s+r.q,0),t:g.rows.reduce((s,r)=>s+r.t,0),mmin:m.length?Math.min(...m):null,mmax:m.length?Math.max(...m):null,mavg:m.length?Math.round(m.reduce((a,b)=>a+b,0)/m.length*100)/100:null,umin:Math.min(...u),umax:Math.max(...u),last}}).sort((a,b)=>b.c-a.c||b.t-a.t);
+ const vsTxt=r=>r.vs?`<span class="${r.vs.pct>0?'diff':r.vs.pct<0?'ok':'sub'}">${r.vs.pct>0?'▲':r.vs.pct<0?'▼':'='} ${r.vs.pct>0?'+':''}${r.vs.pct}%${r.vs.by==='m2'?' /m²':''}</span><div class="sub">vs fatura ${esc(r.vs.ref.i.no)} · ${dd(r.vs.ref.date)}</div>`:'<span class="sub">primeira vez</span>';
+ return`<div class="card"><h3>Trabalhos por tipo — comparação de preços</h3><p class="sub" style="margin:0 0 8px">Preço por m² quando a medida é conhecida; senão preço unitário para a mesma medida. ✎ junta trabalhos com nomes diferentes.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Trabalho</th><th class="num">Vezes</th><th class="num">Qtd total</th><th class="num">Total sem IVA</th><th class="num">Mín. /m²</th><th class="num">Máx. /m²</th><th class="num">Média /m²</th><th class="num">Mín. unit.</th><th class="num">Máx. unit.</th><th>Última</th></tr></thead><tbody>
+ ${sum.map(g=>`<tr><td><b>${esc(g.name)}</b> ${canWrite?`<button class="btn link sm" data-jobren="${esc(g.last.raw)}" title="Renomear / juntar">✎</button>`:''}</td><td class="num">${g.c}</td><td class="num">${g.q.toLocaleString('en-US')}</td><td class="num">${mt(g.t)}</td><td class="num">${g.mmin!=null?mt(g.mmin):'—'}</td><td class="num ${g.mmax!=null&&g.mmax>g.mmin*1.01?'diff':''}">${g.mmax!=null?mt(g.mmax):'—'}</td><td class="num">${g.mavg!=null?mt(g.mavg):'—'}</td><td class="num">${mt(g.umin)}</td><td class="num ${g.mmax==null&&g.umax>g.umin*1.01?'diff':''}">${mt(g.umax)}</td><td>${dd(g.last.date)} · ${esc(g.last.i.no)}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="card"><h3>Todos os trabalhos pedidos</h3><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Fatura</th><th>Descrição</th><th>Trabalho</th><th>Medida</th><th class="num">m²</th><th class="num">Qtd</th><th class="num">Preço unit.</th><th class="num">Preço /m²</th><th class="num">Total</th><th>vs anterior</th><th>Mais barato antes</th></tr></thead><tbody>
+ ${[...J].reverse().map(r=>`<tr class="click" data-open="inv:${r.i.id}"><td>${dd(r.date)}</td><td><b>${esc(r.i.no)}</b></td><td>${esc(r.i.descr||'')}</td><td>${esc(r.name)}</td><td>${esc(r.size||'—')}</td><td class="num">${r.area!=null?r.area.toLocaleString('en-US',{maximumFractionDigits:3}):'—'}</td><td class="num">${r.q.toLocaleString('en-US')}</td><td class="num">${mt(r.pu)}</td><td class="num">${r.m2!=null?mt(r.m2):'—'}</td><td class="num">${mt(r.t)}</td><td>${vsTxt(r)}</td><td>${r.cheaper?`<span class="diff">${mt(r.cheaper.v)}${r.cheaper.by==='m2'?' /m²':''}</span><div class="sub">fatura ${esc(r.cheaper.ref.i.no)} · ${dd(r.cheaper.ref.date)}</div>`:'<span class="sub">—</span>'}</td></tr>`).join('')}</tbody></table></div></div>`}
+async function renameJob(raw){const N={...(S.settings.jobNames||{})};const cur0=N[raw]||'';const names=[...new Set(Object.values(N))];
+ const v=prompt(tr('Nome do trabalho (use o mesmo nome para juntar trabalhos iguais):')+(names.length?'\n'+names.join(' | '):''),cur0||raw);if(v==null)return;const name=v.trim();
+ if(name)N[raw]=name;else delete N[raw];try{const {error}=await sb.from('prest_settings').update({job_names:N}).eq('id',1);if(error)throw error;S.settings.jobNames=N;draw();toast('Guardado')}catch(e){fail(e)}}
 function tabPre(pid){const p=prov(pid),R=S.rates.filter(r=>r.pid===pid).sort((a,b)=>(a.route||'').localeCompare(b.route||'')||(a.item||'').localeCompare(b.item||'')||(b.from||'').localeCompare(a.from||''));
  const H={};for(const r of S.records.filter(x=>x.pid===pid))for(const l of r.lines||[]){const k=(l.item||l.d||'').trim().toUpperCase();if(!k||!n(l.p))continue;(H[k]=H[k]||[]).push({d:r.date,p:n(l.p),q:n(l.q),route:routeOf(r)})}
  const hist=Object.entries(H).map(([k,a])=>{a.sort((x,y)=>(x.d||'').localeCompare(y.d||''));const ps=a.map(x=>x.p);return{k,c:a.length,min:Math.min(...ps),max:Math.max(...ps),last:a[a.length-1]}}).sort((a,b)=>b.c-a.c);
- return`<div class="card"><h3>${p.cat==='transporte'?'Tabela acordada por rota':'Preços acordados'}<button class="btn sm" data-act="newRate">+ Preço</button></h3>
+ return`${p.cat==='transporte'?'':tabJobs(pid)}<div class="card"><h3>${p.cat==='transporte'?'Tabela acordada por rota':'Preços acordados'}<button class="btn sm" data-act="newRate">+ Preço</button></h3>
  ${R.length?`<div class="scroll"><table class="stack"><thead><tr><th>Rota</th><th>Item</th><th>Unidade</th><th class="num">Preço</th><th>Válido desde</th><th></th></tr></thead><tbody>
  ${R.map(r=>{const live=rateFor(pid,r.route,r.item,today())?.id===r.id;return`<tr><td>${esc(r.route||'—')}</td><td><b>${esc(r.item)}</b>${r.note?`<div class="sub">${esc(r.note)}</div>`:''}</td><td>${esc(r.per||'cx')}</td><td class="num">${mt(r.price)}</td><td>${dd(r.from)} ${live?'<span class="pill p-ok">em vigor</span>':'<span class="pill">antigo</span>'}</td><td><button class="btn link sm" data-act="editRate" data-id="${r.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Sem tabela. Adicione os preços acordados para o sistema conferir cada cobrança.</div>'}
  <p class="note">Quando o preço muda, adicione uma nova linha com a nova data — os talões antigos continuam a ser conferidos com o preço antigo.</p></div>
@@ -1014,7 +1049,7 @@ const toRow={
 async function fetchAll(t){let out=[],from=0;for(;;){const {data,error}=await sb.from(t).select('*').range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 async function loadKey(k){S[k]=(await fetchAll(TB[k])).map(fromRow[k]);if(k==='records')S.records.sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
 async function loadLog(){const {data}=await sb.from('prest_log').select('*').order('at',{ascending:false}).limit(60);S.log=(data||[]).map(l=>({at:l.at,t:(l.user_name?l.user_name+': ':'')+l.txt}))}
-async function loadSettings(){const {data}=await sb.from('prest_settings').select('*').eq('id',1).maybeSingle();if(data)S.settings={...S.settings,companies:data.companies||[],vehicles:data.vehicles||[]}}
+async function loadSettings(){const {data}=await sb.from('prest_settings').select('*').eq('id',1).maybeSingle();if(data)S.settings={...S.settings,companies:data.companies||[],vehicles:data.vehicles||[],jobNames:data.job_names||{}}}
 async function loadAll(){if(isWH())await loadKey('providers'),V.p=(S.providers.find(p=>p.cat==='transporte')||{id:'aca'}).id;await Promise.all([...(isWH()?['providers']:Object.keys(TB)).map(loadKey),isWH()?null:loadLog(),loadSettings(),loadTransfers()]);loaded=true;render()}
 async function put(k,o){if(!canWrite)throw new Error('Sem permissão para gravar');if(!o.id)o.id=crypto.randomUUID();const {error}=await sb.from(TB[k]).upsert(toRow[k](o));if(error)throw error;
  const i=S[k].findIndex(x=>x.id===o.id);const v=fromRow[k](toRow[k](o));if(i>=0)S[k][i]=v;else S[k].push(v);render();return o.id}
@@ -1026,7 +1061,7 @@ let rtTimer={};function live(){const ch=sb.channel('prest-live');for(const[k,t]o
  ch.on('postgres_changes',{event:'*',schema:'public',table:'prest_settings'},()=>loadSettings().then(render)).subscribe()}
 
 /* ---------- events ---------- */
-document.addEventListener('click',async e=>{if(e.target.matches&&e.target.matches('[data-conf]')){e.stopPropagation();toggleConf(e.target.dataset.conf,e.target.checked);return}if(e.target.matches&&e.target.matches('[data-i2am]')){e.stopPropagation();toggle2am(e.target.dataset.i2am,e.target.checked);return}if(e.target.matches&&e.target.matches('[data-iconf]')){e.stopPropagation();toggleInvConf(e.target.dataset.iconf,e.target.checked);return}if(e.target.closest&&e.target.closest('td.cf'))return;const t=e.target.closest('[data-go],[data-tab],[data-open],[data-act]');if(!t)return;
+document.addEventListener('click',async e=>{if(e.target.matches&&e.target.matches('[data-conf]')){e.stopPropagation();toggleConf(e.target.dataset.conf,e.target.checked);return}if(e.target.matches&&e.target.matches('[data-jobren]')){e.stopPropagation();renameJob(e.target.dataset.jobren);return}if(e.target.matches&&e.target.matches('[data-i2am]')){e.stopPropagation();toggle2am(e.target.dataset.i2am,e.target.checked);return}if(e.target.matches&&e.target.matches('[data-iconf]')){e.stopPropagation();toggleInvConf(e.target.dataset.iconf,e.target.checked);return}if(e.target.closest&&e.target.closest('td.cf'))return;const t=e.target.closest('[data-go],[data-tab],[data-open],[data-act]');if(!t)return;
  if(t.dataset.go){V.p=t.dataset.go;V.tab='mov';V.fs=V.ff=V.fm=V.fc='';$('#q').value='';draw();scrollTo(0,0);return}
  if(t.dataset.tab){V.tab=t.dataset.tab;draw();return}
  if(t.dataset.open){const[k,id]=t.dataset.open.split(':');if(k==='rec')openRec(id);if(k==='inv')openInv(id);if(k==='pay')openPay(id);if(k==='trf')openTrf(id);return}
