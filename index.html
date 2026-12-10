@@ -160,7 +160,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
 'Total sem IVA (a pagar)':'Total without VAT (to pay)','Total com IVA':'Total with VAT','IVA':'VAT','Sem IVA':'Without VAT','Com IVA':'With VAT',
-'Ler PDF da fatura':'Read invoice PDF','Anexe o PDF da fatura: o sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.':'Attach the invoice PDF: the system reads the no., date, company, subtotal and lines, and warns about duplicates.','A ler o PDF…':'Reading the PDF…','Não consegui ler o PDF':'Could not read the PDF','Leitura do PDF':'PDF reading','PDF sem texto (digitalizado) — preencha à mão':'PDF has no text (scanned) — fill in by hand','✓ Totais conferem':'✓ Totals match',
+'Ler PDF da fatura':'Read invoice PDF(s)','Anexe o PDF da fatura (ou vários PDFs de uma vez: uma fatura por PDF). O sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.':'Attach the invoice PDF (or several PDFs at once: one invoice per PDF). The system reads the no., date, company, subtotal and lines, and warns about duplicates.','Ficheiro':'File','Viatura / trabalho':'Vehicle / work','Avisos':'Warnings','Criar faturas marcadas':'Create ticked invoices','Desmarque o que não quer criar. Os marcados a vermelho têm avisos.':'Untick what you do not want to create. Red items have warnings.','Nada marcado':'Nothing ticked','Sem nº da fatura':'No invoice number','Linhas ≠ subtotal':'Lines ≠ subtotal','Subtotal + IVA ≠ total':'Subtotal + VAT ≠ total','PDF sem texto (digitalizado)':'PDF has no text (scanned)','Viatura repetida nesta seleção':'Vehicle repeated in this selection','IVA %':'VAT %','A ler o PDF…':'Reading the PDF…','Não consegui ler o PDF':'Could not read the PDF','Leitura do PDF':'PDF reading','PDF sem texto (digitalizado) — preencha à mão':'PDF has no text (scanned) — fill in by hand','✓ Totais conferem':'✓ Totals match',
 'Pagamentos a Prestadores':'Provider Payments','Painel':'Dashboard','Procurar talão, fatura, matrícula, projeto…':'Search slip, invoice, plate, project…','+ Novo':'+ New','Exportar Excel':'Export Excel','Definições':'Settings','Sair':'Sign out','Entrar':'Sign in','Palavra-passe':'Password','A carregar…':'Loading…',
 'em dia':'up to date','adicionar':'add','O que precisa de atenção':'What needs attention','Saldo por prestador':'Balance by provider','Prestador':'Provider','Em dívida':'Owed','Não faturado':'Not invoiced','Faturado vs pago · 12 meses':'Invoiced vs paid · 12 months',
 'Barra clara = faturado no mês · parte escura = pago no mesmo mês.':'Light bar = invoiced in the month · dark part = paid in the same month.','Últimos registos':'Latest activity','Ainda sem atividade.':'No activity yet.','Sem alertas. Tudo confere.':'No alerts. Everything matches.',
@@ -202,6 +202,12 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^(\d+) PDFs lidos — uma fatura por PDF$/,m=>`${m[1]} PDFs read — one invoice per PDF`],
+[/^A ler (\d+) PDFs…$/,m=>`Reading ${m[1]} PDFs…`],
+[/^(\d+) faturas criadas$/,m=>`${m[1]} invoices created`],
+[/^⚠ Já existe fatura nº (\S+)$/,m=>`⚠ Invoice no. ${m[1]} already exists`],
+[/^⚠ Viatura já na fatura nº (\S+)$/,m=>`⚠ Vehicle already on invoice no. ${m[1]}`],
+[/^⚠ Nº (\S+) repetido nesta seleção$/,m=>`⚠ No. ${m[1]} repeated in this selection`],
 [/^PDF lido: (.+)$/,m=>`PDF read: ${m[1]}`],
 [/^Preenchido: (.+)$/,m=>`Filled: ${m[1].replace('nº','no.').replace('data','date').replace('empresa','company').replace(/linha\(s\)/,'line(s)')}`],
 [/^⚠ Já existe fatura nº (\S+) \((.+)\)$/,m=>`⚠ Invoice no. ${m[1]} already exists (${m[2]})`],
@@ -268,6 +274,7 @@ const RX=[
 [/^Falhou: (.+)$/,m=>`Failed: ${m[1]}`],[/^Erro: (.+)$/,m=>`Error: ${m[1]}`],[/^Não consegui ler o ficheiro: (.+)$/,m=>`Could not read the file: ${m[1]}`],[/^Não foi possível exportar: (.+)$/,m=>`Could not export: ${m[1]}`],[/^Erro ao carregar: (.+)$/,m=>`Loading error: ${m[1]}`],
 [/^Importado de (.+)$/,m=>`Imported from ${m[1]}`],
 [/^(\d+) KB$/,m=>`${m[1]} KB`],[/^Fatura (.+)$/,m=>`Invoice ${m[1]}`],[/^Ficha$/,m=>'Profile']];
+RX.push([/^⚠ (.+)$/,m=>{const v=base(m[1]);return v==null?null:`⚠ ${v}`}]);
 
 Object.assign(EN,{'Transferências':'Transfers','Transferência':'Transfer','+ Transferência':'+ Transfer','transferências':'transfers','Contentor':'Container','Registado':'Recorded','Conferência':'Check','Conferência: todos':'Check: all','Pendente':'Pending','Confirmado':'Confirmed','Não confere':'Does not match','Todos os armazéns':'All warehouses','Documento':'Document','Mercadoria':'Goods','Talões do transportador':'Carrier slips','Chegada':'Arrival','Valor doc.':'Doc. amount','Frete':'Freight','Tipo de documento':'Document type','Nº do documento (PHC)':'Document no. (PHC)','Fornecedor / marca':'Supplier / brand',
 'Talões do transportador (NR/ENTRADA ou referência, separados por vírgula)':'Carrier slips (NR/ENTRADA or reference, separated by commas)','ex.: 1002025, 1002026':'e.g. 1002025, 1002026','Mercadoria enviada':'Goods sent','ex.: cx/bolachas':'e.g. cx/bolachas','Receção no destino':'Receipt at destination','Data de chegada':'Arrival date','Quantidade recebida':'Quantity received','Recebido por':'Received by','Observações da receção (faltas, danos…)':'Receipt notes (missing, damaged…)',
@@ -525,7 +532,7 @@ async function saveRec(){readForm(cur.o);readLines();readOD();const r=cur.o;r.ou
 /* invoice */
 function invForm(){const i=cur.o,p=prov(i.pid);const cand=S.records.filter(r=>r.pid===i.pid&&(!r.invId||r.invId===i.id)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
  const sel_=cur.sel,ls=cand.filter(r=>sel_.has(r.id)).reduce((s,r)=>s+n(r.total),0),pays=i.id?S.payments.filter(x=>x.invId===i.id):[];
- return`${canWrite?`<div class="ai"><p>Conferir a fatura: copie as linhas do Excel do prestador e cole aqui. O sistema liga cada linha ao talão registado e mostra o que não bate.</p><button class="btn sm pri" data-act="pasteInv">Colar linhas da fatura</button></div><div class="ai"><p>Anexe o PDF da fatura: o sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.</p><button class="btn sm pri" data-act="addFile">Ler PDF da fatura</button></div>`:''}
+ return`${canWrite?`<div class="ai"><p>Conferir a fatura: copie as linhas do Excel do prestador e cole aqui. O sistema liga cada linha ao talão registado e mostra o que não bate.</p><button class="btn sm pri" data-act="pasteInv">Colar linhas da fatura</button></div><div class="ai"><p>Anexe o PDF da fatura (ou vários PDFs de uma vez: uma fatura por PDF). O sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.</p><button class="btn sm pri" data-act="addFile">Ler PDF da fatura</button></div>`:''}
  <div id="chk">${cur.chk||''}</div>
  <div class="form">${!i.id&&V.p==='painel'?sel('pid','Prestador',i.pid,S.providers.map(x=>[x.id,x.name]),'full',false):''}
  ${inp('no','Nº da fatura',i.no)}${inp('date','Data',i.date,'date')}${inp('due','Vencimento',i.due,'date')}${sel('company','Empresa que paga',i.company,S.settings.companies)}
@@ -600,7 +607,7 @@ async function compress(f){if(!/^image\//.test(f.type)||f.type==='image/gif')ret
  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.72));return b&&b.size<f.size?new File([b],f.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):f}catch{return f}}
 async function onFiles(files){if(!canWrite&&!(cur.type==='trf'&&canTrack()))return toast('Sem permissão');const pdfs=[];for(const f0 of files){try{if(!/^image\/|application\/pdf/.test(f0.type))throw new Error('só imagens ou PDF');toast('A preparar '+f0.name+'…');const f=await compress(f0);if(f.size>8*1024*1024)throw new Error('ficheiro acima de 8 MB');
  const path=`${cur.type==='trf'?'transfers':(cur.o.pid||'geral')}/${today().slice(0,7)}/${crypto.randomUUID()}${f.type==='application/pdf'?'.pdf':'.jpg'}`;const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;
- (cur.o.files=cur.o.files||[]).push({path,name:f0.name,type:f.type,size:f.size});toast(`Anexado (${Math.round(f.size/1024)} KB)`);if(cur.type==='inv'&&f.type==='application/pdf')pdfs.push(f0)}catch(e){toast('Falhou: '+(e.message||e))}}await signFiles(cur.o.files);rerender();if(pdfs.length&&canWrite){await readInvPdf(pdfs[0]);repaint(invForm())}}
+ (cur.o.files=cur.o.files||[]).push({path,name:f0.name,type:f.type,size:f.size});toast(`Anexado (${Math.round(f.size/1024)} KB)`);if(cur.type==='inv'&&f.type==='application/pdf')pdfs.push({f0,file:cur.o.files[cur.o.files.length-1]})}catch(e){toast('Falhou: '+(e.message||e))}}await signFiles(cur.o.files);rerender();if(pdfs.length&&canWrite){if(pdfs.length>1&&!cur.o.id){readForm(cur.o);await bulkPdfs(pdfs)}else{await readInvPdf(pdfs[0].f0);repaint(invForm())}}}
 const URLS={};async function signFiles(F){const need=(F||[]).filter(f=>f.path&&!URLS[f.path]).map(f=>f.path);if(!need.length)return;const {data}=await sb.storage.from(BUCKET).createSignedUrls(need,3600*6);(data||[]).forEach(x=>{if(x.signedUrl)URLS[x.path]=x.signedUrl})}
 function rerender(){if(!cur)return;if(cur.type==='trf'){refreshTr();return}if(cur.type==='rec')refreshRec();else if(cur.type==='inv')refreshInv();else if(cur.type==='prov'||cur.type==='pay'){readForm(cur.o);repaint(cur.type==='prov'?provForm():payForm())}}
 
@@ -648,6 +655,33 @@ async function readInvPdf(file){let L;try{toast('A ler o PDF…');L=await pdfLin
  if(R.client&&!co)W.push(`Cliente do PDF: ${R.client} — escolha a empresa`);
  const got=[R.no?'nº':'',R.date?'data':'',co?'empresa':'',sub!=null?'subtotal':'',R.lines.length?R.lines.length+' linha(s)':''].filter(Boolean).join(', ');
  cur.chk=`<div class="card"><h3>PDF lido: ${esc(file.name)}</h3><div class="sub">Preenchido: ${esc(got)}</div>${W.map(w=>`<div class="diff" style="margin-top:6px">⚠ ${esc(w)}</div>`).join('')||'<div class="ok" style="margin-top:6px">✓ Totais conferem</div>'}</div>`}
+
+/* several PDFs on a new invoice → one invoice per PDF */
+let BULK=[];
+function invFromPdf(R,pid,file){const p=prov(pid),fx=v=>(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const sub=R.sub!=null?R.sub:(R.lines.length?Math.round(R.lines.reduce((s,x)=>s+x.t,0)*100)/100:0),date=R.date||today();
+ const vat=R.ivaPct!=null?R.ivaPct:(R.total!=null&&sub?Math.round((R.total/sub-1)*10000)/100:0);
+ const info=[R.plate?'Viatura '+R.plate:(R.work||''),R.sub!=null?'Subtotal PDF '+fx(R.sub):'',R.ivaAmt!=null?`IVA ${R.ivaPct}% ${fx(R.ivaAmt)}`:'',R.total!=null?'Total PDF '+fx(R.total):''].filter(Boolean).join(' · ');
+ const o={pid,no:R.no||'',date,due:addDays(date,n(p.terms)||30),company:companyOf(R.client)||p.company||'',sub,disc:0,vat,check:false,files:[file],notes:[info,R.lines.map(x=>`${x.q} × ${x.desc} @ ${fx(x.pu)} = ${fx(x.t)}`).join('\n')].filter(Boolean).join('\n')};
+ const W=[];if(!R.no)W.push('Sem nº da fatura');
+ if(R.no){const d=S.invoices.find(x=>x.pid===pid&&String(x.no).trim().toLowerCase()===String(R.no).trim().toLowerCase());if(d)W.push(`Já existe fatura nº ${R.no}`)}
+ if(R.plate){const re=new RegExp(R.plate.split(' ').slice(0,2).join('[\\s-]*'),'i');for(const x of S.invoices.filter(x=>x.pid===pid&&(re.test(x.notes||'')||(x.files||[]).some(f=>re.test(f.name||'')))))W.push(`Viatura já na fatura nº ${x.no}`)}
+ if(R.lines.length&&R.sub!=null&&Math.abs(R.lines.reduce((a,x)=>a+x.t,0)-R.sub)>0.01)W.push('Linhas ≠ subtotal');
+ if(R.sub!=null&&R.ivaAmt!=null&&R.total!=null&&Math.abs(R.sub+R.ivaAmt-R.total)>0.01)W.push('Subtotal + IVA ≠ total');
+ return{o,W,plate:R.plate||R.work||'',on:!W.some(w=>/^Já existe|^Viatura já|^Sem nº/.test(w))}}
+async function bulkPdfs(items){toast(`A ler ${items.length} PDFs…`);BULK=[];const pid=cur.o.pid;
+ for(const it of items){try{const R=parseInvText(await pdfLines(it.f0));if(!R.no&&R.sub==null&&R.total==null)BULK.push({o:{pid,no:'',files:[it.file]},W:['PDF sem texto (digitalizado)'],plate:'',on:false,name:it.f0.name});else BULK.push({...invFromPdf(R,pid,it.file),name:it.f0.name})}catch(e){BULK.push({o:{pid,no:'',files:[it.file]},W:['Não consegui ler o PDF'],plate:'',on:false,name:it.f0.name})}}
+ const seenNo={},seenPl={};for(const b of BULK){const k=String(b.o.no).trim().toLowerCase(),pl=(b.plate||'').toUpperCase();
+  if(k&&seenNo[k]){b.W.push(`Nº ${b.o.no} repetido nesta seleção`);b.on=false}if(k)seenNo[k]=1;
+  if(/^[A-Z]{3} \d{3}/.test(pl)){const pk=pl.slice(0,7);if(seenPl[pk]){b.W.push(`Viatura repetida nesta seleção`);b.on=false}seenPl[pk]=1}}
+ const used=new Set(items.map(x=>x.file.path));cur.o.files=(cur.o.files||[]).filter(f=>!used.has(f.path));drawBulk()}
+function drawBulk(){const fx=v=>mt(v);
+ cur.chk=`<div class="card"><h3>${BULK.length} PDFs lidos — uma fatura por PDF</h3><p class="sub" style="margin:0 0 8px">Desmarque o que não quer criar. Os marcados a vermelho têm avisos.</p>
+ <div class="scroll"><table><thead><tr><th></th><th>Ficheiro</th><th>Nº</th><th>Data</th><th>Viatura / trabalho</th><th class="num">Sem IVA</th><th class="num">IVA %</th><th class="num">Com IVA</th><th>Avisos</th></tr></thead><tbody>
+ ${BULK.map((b,k)=>`<tr><td><input type="checkbox" ${b.on?'checked':''} onchange="BULK[${k}].on=this.checked" style="width:20px;height:20px"></td><td>${esc(b.name)}</td><td><b>${esc(b.o.no||'—')}</b></td><td>${b.o.date?dd(b.o.date):'—'}</td><td>${esc(b.plate)}</td><td class="num">${b.o.sub!=null?fx(invTotal(b.o)):'—'}</td><td class="num">${b.o.vat??''}</td><td class="num sub">${b.o.sub!=null?fx(invGross(b.o)):'—'}</td><td>${b.W.map(w=>`<div class="diff">⚠ ${esc(w)}</div>`).join('')||'<span class="ok">✓</span>'}</td></tr>`).join('')}</tbody></table></div>
+ <button class="btn pri" data-act="bulkSave" style="margin-top:10px">Criar faturas marcadas</button></div>`;repaint(invForm())}
+async function bulkSave(){const go=BULK.filter(b=>b.on&&b.o.no);if(!go.length)return toast('Nada marcado');const btn=$('[data-act=bulkSave]');if(btn)btn.disabled=true;
+ try{for(const b of go){await put('invoices',b.o);log(b.o.pid,`Registou fatura ${b.o.no} · ${mt0(invTotal(b.o))} (PDF)`)}BULK=[];closeDrawer();toast(`${go.length} faturas criadas`)}catch(e){if(btn)btn.disabled=false;fail(e)}}
 
 /* invoice check by pasted lines (free, no AI) */
 function parsePasted(txt){const out=[];for(const raw of txt.split(/\r?\n/)){const line=raw.trim();if(!line)continue;const cells=line.split(/\t|;|\s{2,}/).map(c=>c.trim()).filter(Boolean);
@@ -898,7 +932,7 @@ document.addEventListener('click',async e=>{if(e.target.matches&&e.target.matche
   addFile:()=>$('#fileIn').click(),rmFile:()=>{cur.o.files.splice(+t.dataset.i,1);rerender()},
   
   pasteInv:()=>{cur.chk=`<div class="card"><h3>Colar linhas da fatura</h3><textarea id="pasteBox" style="width:100%;min-height:140px;border:1px solid var(--line);border-radius:9px;padding:8px;background:var(--panel)" placeholder="Copie as linhas do Excel do prestador e cole aqui"></textarea><button class="btn sm pri" data-act="runPaste" style="margin-top:8px">Conferir</button></div>`;refreshInv()},
-  runPaste:async()=>{const txt=$('#pasteBox').value.trim();if(!txt)return;try{await checkInvoice({text:txt})}catch(err){toast('Erro: '+(err.message||err))}},
+  bulkSave:()=>bulkSave(),runPaste:async()=>{const txt=$('#pasteBox').value.trim();if(!txt)return;try{await checkInvoice({text:txt})}catch(err){toast('Erro: '+(err.message||err))}},
   selAll:()=>{readForm(cur.o);for(const r of S.records.filter(r=>r.pid===cur.o.pid&&!r.invId))cur.sel.add(r.id);refreshInv()},
   useSum:()=>{readForm(cur.o);cur.o.sub=Math.round(S.records.filter(r=>cur.sel.has(r.id)).reduce((s,r)=>s+n(r.total),0)*100)/100;refreshInv()},
   payThis:()=>openPay(null,cur.o.pid,cur.o.id),newTrf:()=>openTrf(null),saveTrf,delTrf:()=>delTrf(),trSt:()=>{readTr();cur.o.status=t.dataset.s;repaint(trForm())},trAddLine:()=>{readTr();cur.o.lines.push({});repaint(trForm())},trRmLine:()=>{readTr();cur.o.lines.splice(+t.dataset.i,1);repaint(trForm())},openUsers,uSave,uDel,uNew:()=>{cur.o={};repaint(usersForm())},uEdit:()=>{cur.o={...cur.list.find(u=>u.user_id===t.dataset.id)};repaint(usersForm())},openImport,pickXls:()=>$('#xlsIn').click(),runImport,setLang:()=>{try{localStorage.setItem('pp_lang',t.dataset.l)}catch{}location.reload()},expCC:exportCC
