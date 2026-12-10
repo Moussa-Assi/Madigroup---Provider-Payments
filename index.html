@@ -160,6 +160,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Sem subtotal':'No subtotal','Sem total':'No total',
 'tudo é CPCM; marque só o que é da 2AM':'everything is CPCM; tick only what belongs to 2AM','Fatura inteira é da 2AM':'Whole invoice belongs to 2AM',
 'Divisão CPCM / 2AM':'CPCM / 2AM split','marque o que é da 2AM':'tick what belongs to 2AM','Ou valor 2AM manual (antes do desconto, sem IVA)':'Or manual 2AM amount (before discount, without VAT)','(fatura inteira)':'(whole invoice)','Valor 2AM (sem IVA)':'2AM amount (without VAT)',
 'Por conta do parceiro':'On partner account','— Não —':'— No —','Por conta do parceiro 2AM':'On 2AM partner account','Por conta da 2AM':'On 2AM account','Parceiro':'Partner',
@@ -716,18 +717,18 @@ async function pdfLines(file){await loadPDFJS();const pdf=await pdfjsLib.getDocu
   for(const it of tc.items){if(!it.str||!it.str.trim())continue;const x=it.transform[4],y=it.transform[5];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,it:[]};rows.push(r)}r.it.push({x,w:it.width||0,s:it.str})}
   rows.sort((a,b)=>b.y-a.y);for(const r of rows){r.it.sort((a,b)=>a.x-b.x);let s='',end=null;for(const t of r.it){if(end!=null)s+=(t.x-end>8?'   ':(t.x-end>1?' ':''));s+=t.s;end=t.x+t.w}out.push(s.replace(/\s+$/,''))}}
  return out}
-const pmoney=s=>{s=String(s).replace(/\s/g,'');if(/,\d{2}$/.test(s)&&!/\.\d{2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');const x=parseFloat(s);return isFinite(x)?x:null};
+const pmoney=s=>{s=String(s).replace(/[\s\u00a0]/g,'');if(/,\d{2}$/.test(s)&&!/\.\d{2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');const x=parseFloat(s);return isFinite(x)?x:null};
 function parseInvText(L){const T=L.join('\n'),R={lines:[]};let m;
  if((m=T.match(/\bVD\s*N\s*[º°o.]?\s*:?\s*(\d+)/i))||(m=T.match(/\b(?:Factura|Fatura|Invoice)\s*(?:N\s*[º°o.]?|No\.?)?\s*:?\s*([A-Z]{0,4}\s?[\d][\w\/.-]*)/i))||(m=T.match(/\bN\s*[º°]\s*:?\s*([\w\/-]*\d[\w\/-]*)/)))R.no=m[1].replace(/\s+/g,' ').trim();
  if((m=T.match(/Data(?:\s+de\s+emiss[ãa]o)?\s*:?\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/i))||(m=T.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/))){let y=+m[3];if(y<100)y+=2000;R.date=`${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`}
  if(m=T.match(/Cliente\s*:?\s*(.+?)(?:\s{3,}|\s+PO:|\s+NUIT|\n|$)/i))R.client=m[1].trim();
  if(m=T.match(/Viatura\s*:?\s*([A-Z]{3})\s*-?\s*(\d{3})\s*-?\s*([A-Z]{2})?/i))R.plate=[m[1],m[2],m[3]].filter(Boolean).join(' ').toUpperCase();
- const NUM='(-?[\\d][\\d.,]*\\d)';
+ const NUM='(-?\\d{1,3}(?:[ \\u00a0.,]\\d{3})+(?:[.,]\\d{1,2})?|-?\\d+(?:[.,]\\d{1,2})?)';
  for(const l0 of L){const l=l0.trim();
   if(!R.sub&&(m=l.match(new RegExp('sub\\s*-?\\s*total\\s*:?\\s*(?:MT|MZN)?\\s*'+NUM,'i'))))R.sub=pmoney(m[1]);
   else if(R.ivaAmt==null&&(m=l.match(new RegExp('\\bIVA\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*%\\s*\\)?\\s*:?\\s*(?:MT|MZN)?\\s*'+NUM,'i')))){R.ivaPct=pmoney(m[1]);R.ivaAmt=pmoney(m[2])}
   else if(R.total==null&&(m=l.match(new RegExp('^(?:valor\\s+)?total(?:\\s+a\\s+pagar|\\s+geral)?\\s*:?\\s*(?:MT|MZN)?\\s*'+NUM+'$','i'))))R.total=pmoney(m[1]);
-  else if(m=l.match(/^(\d+(?:[.,]\d+)?)\s+(.+?)\s+(\d[\d.,]*[.,]\d{2})\s+(\d[\d.,]*[.,]\d{2})$/)){const q=pmoney(m[1]),pu=pmoney(m[3]),t=pmoney(m[4]);if(q&&pu!=null&&t!=null)R.lines.push({q,desc:m[2].replace(/\s{2,}/g,' · '),pu,t})}
+  else if(m=l.match(/^(\d{1,3}(?:[ \u00a0.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s+(.+?)\s+(\d{1,3}(?:[ \u00a0.,]\d{3})*[.,]\d{2})\s+(\d{1,3}(?:[ \u00a0.,]\d{3})*[.,]\d{2})$/)){const q=pmoney(m[1]),pu=pmoney(m[3]),t=pmoney(m[4]);if(q&&pu!=null&&t!=null)R.lines.push({q,desc:m[2].replace(/\s{2,}/g,' · '),pu,t})}
   else if(!R.work&&(m=l.match(/^(?:Branding de .+|Trab\.\s+\S.+)$/i)))R.work=l.replace(/^Trab\.\s+/i,'').replace(/\s{2,}/g,' ')}
  return R}
 function pdfDescr(R,file){return R.plate?'Viatura '+R.plate:(R.work||(R.lines[0]?R.lines[0].desc.split(' · ').pop():'')||String(file?.name||'').replace(/\.pdf$/i,''))}
@@ -767,7 +768,8 @@ function invFromPdf(R,pid,file){const p=prov(pid),fx=v=>(Math.round(v*100)/100).
  if(R.plate){const re=new RegExp(R.plate.split(' ').slice(0,2).join('[\\s-]*'),'i');for(const x of S.invoices.filter(x=>x.pid===pid&&(re.test(x.notes||'')||(x.files||[]).some(f=>re.test(f.name||'')))))W.push(`Viatura já na fatura nº ${x.no}`)}
  if(R.lines.length&&R.sub!=null&&Math.abs(R.lines.reduce((a,x)=>a+x.t,0)-R.sub)>0.01)W.push('Linhas ≠ subtotal');
  if(R.sub!=null&&R.ivaAmt!=null&&R.total!=null&&Math.abs(R.sub+R.ivaAmt-R.total)>0.01)W.push('Subtotal + IVA ≠ total');
- return{o,W,plate:R.plate||R.work||'',on:!W.some(w=>/^Já existe|^Viatura já|^Sem nº/.test(w))}}
+ if(R.sub==null)W.push('Sem subtotal');if(R.total==null)W.push('Sem total');
+ return{o,W,plate:R.plate||R.work||'',on:!W.length}}
 async function bulkPdfs(items){toast(`A ler ${items.length} PDFs…`);BULK=[];const pid=cur.o.pid;
  for(const it of items){try{const R=parseInvText(await pdfLines(it.f0));if(!R.no&&R.sub==null&&R.total==null)BULK.push({o:{pid,no:'',files:[it.file]},W:['PDF sem texto (digitalizado)'],plate:'',on:false,name:it.f0.name});else BULK.push({...invFromPdf(R,pid,it.file),name:it.f0.name})}catch(e){BULK.push({o:{pid,no:'',files:[it.file]},W:['Não consegui ler o PDF'],plate:'',on:false,name:it.f0.name})}}
  const seenNo={},seenPl={};for(const b of BULK){const k=String(b.o.no).trim().toLowerCase(),pl=(b.plate||'').toUpperCase();
