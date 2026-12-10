@@ -165,6 +165,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Fatura do fornecedor (quando chegar)':'Supplier invoice (when it arrives)',
 '📄 Extrato de pagamento':'📄 Payment statement','Extrato de pagamento':'Payment statement','Fechar':'Close','Registar pagamento':'Record payment','Marque as faturas confirmadas, indique o valor acordado a pagar. O desconto é repartido por cada fatura (proporcional ao saldo). Depois gere o PDF/Excel para o fornecedor e registe o pagamento.':'Tick the confirmed invoices and enter the agreed amount to pay. The discount is split over each invoice (in proportion to its balance). Then create the PDF/Excel for the supplier and record the payment.','A pagar':'To pay','Total a pagar':'Total to pay','Valor acordado a pagar (MT, sem IVA)':'Agreed amount to pay (MT, without VAT)','Data do extrato':'Statement date','Nota no extrato (opcional)':'Note on the statement (optional)','⚠ O valor acordado é maior que o total em aberto.':'⚠ The agreed amount is more than the total outstanding.','Marque pelo menos uma fatura':'Tick at least one invoice','Não consegui carregar o gerador de PDF':'Could not load the PDF generator','Não consegui carregar o Excel':'Could not load Excel',
 'Trabalhos por tipo — comparação de preços':'Jobs by type — price comparison','Preço por m² quando a medida é conhecida; senão preço unitário para a mesma medida. ✎ junta trabalhos com nomes diferentes.':'Price per m² when the size is known; otherwise unit price for the same size. ✎ merges jobs with different names.','Trabalho':'Job','Vezes':'Times','Qtd total':'Total qty','Total sem IVA':'Total without VAT','Mín. /m²':'Min /m²','Máx. /m²':'Max /m²','Média /m²':'Avg /m²','Mín. unit.':'Min unit','Máx. unit.':'Max unit','Última':'Last','Todos os trabalhos pedidos':'All jobs ordered','Fatura':'Invoice','Medida':'Size','Preço unit.':'Unit price','Preço /m²':'Price /m²','vs anterior':'vs previous','Mais barato antes':'Cheaper before','primeira vez':'first time','Renomear / juntar':'Rename / merge','Nome do trabalho (use o mesmo nome para juntar trabalhos iguais):':'Job name (use the same name to merge identical jobs):',
 'Sem subtotal':'No subtotal','Sem total':'No total',
@@ -218,6 +219,7 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^A fatura do fornecedor liga-se depois, quando ele a emitir: em \+ Fatura, marque este (.+) na lista\.$/,m=>`The supplier invoice is linked later, when they issue it: in + Invoice, tick this ${({'projeto':'project','envio / talão':'shipment','reparação':'repair','serviço':'service','mensalidade':'monthly fee'})[m[1]]||m[1]} in the list.`],
 [/^Total em aberto \((\d+) faturas\)$/,m=>`Total outstanding (${m[1]} invoices)`],
 [/^Extrato de pagamento · (.+)$/,m=>`Payment statement · ${m[1]}`],
 [/^vs fatura (\S+) · (.+)$/,m=>`vs invoice ${m[1]} · ${m[2]}`],
@@ -622,7 +624,7 @@ function recForm(){const r=cur.o,c=cat(r.pid),p=prov(r.pid);const inv=S.invoices
  <div class="sec">Dados</div><div class="form">${!r.id&&V.p==='painel'?sel('pid','Prestador',r.pid,S.providers.map(x=>[x.id,x.name]),'full',false):''}
  ${inp('date','Data',r.date,'date')}${sel('company','Empresa (Madi Group)',r.company,S.settings.companies)}
  ${c.fields.map(f=>field(f,r)).join('')}
- ${sel('invId','Fatura',r.invId,inv.map(i=>[i.id,`${i.no} · ${dd(i.date)} · ${invStatus(i)}`]))}
+ ${r.id||r.invId?sel('invId','Fatura do fornecedor (quando chegar)',r.invId,inv.filter(i=>i.id===r.invId||invStatus(i)!=='Pago').map(i=>[i.id,`${i.no} · ${dd(i.date)}${i.descr?' · '+i.descr:''} · ${invStatus(i)}`])):`<p class="note full" style="margin:0">A fatura do fornecedor liga-se depois, quando ele a emitir: em + Fatura, marque este ${esc(c.noun.toLowerCase())} na lista.</p>`}
  <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="check" ${r.check?'checked':''} style="min-height:auto;width:20px;height:20px"> Por confirmar (CHECK)</label>${prov(r.pid).cat==='transporte'?`<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="conf" ${r.conf?'checked':''} style="min-height:auto;width:20px;height:20px"> <b>Conferido</b>${r.conf&&r.confAt?` <span class="sub">${dd(r.confAt)}${r.confBy?' · '+esc(r.confBy):''}</span>`:''}</label>`:''}</div>
  <div class="sec">${p.cat==='comissao'?'Outros custos (opcional)':'Linhas'}</div>${linesHTML(r)}
  <div class="sec">Ficheiros (talão, foto, cotação, fatura, guia)<button class="btn sm" data-act="addFile">+ Anexar</button></div>${filesHTML(r.files)}
