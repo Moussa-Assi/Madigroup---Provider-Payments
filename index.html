@@ -159,6 +159,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Faturas a pagar':'Invoices to pay','Saldo sem IVA':'Balance without VAT','Desconto':'Discount','Pago':'Paid','Total das faturas (MT)':'Invoices total (MT)','Valor pago (MT)':'Amount paid (MT)','Liquidar: a diferença é desconto e as faturas ficam pagas':'Settle: the difference is a discount and the invoices become paid','✓ Faturas ficam pagas':'✓ Invoices become paid','Sem faturas em aberto.':'No open invoices.',
 'Total sem IVA (a pagar)':'Total without VAT (to pay)','Total com IVA':'Total with VAT','IVA':'VAT','Sem IVA':'Without VAT','Com IVA':'With VAT',
 'Ler PDF da fatura':'Read invoice PDF(s)','Anexe o PDF da fatura (ou vários PDFs de uma vez: uma fatura por PDF). O sistema lê o nº, data, empresa, subtotal e linhas, e avisa duplicados.':'Attach the invoice PDF (or several PDFs at once: one invoice per PDF). The system reads the no., date, company, subtotal and lines, and warns about duplicates.','Ficheiro':'File','Viatura / trabalho':'Vehicle / work','Avisos':'Warnings','Criar faturas marcadas':'Create ticked invoices','Desmarque o que não quer criar. Os marcados a vermelho têm avisos.':'Untick what you do not want to create. Red items have warnings.','Nada marcado':'Nothing ticked','Sem nº da fatura':'No invoice number','Linhas ≠ subtotal':'Lines ≠ subtotal','Subtotal + IVA ≠ total':'Subtotal + VAT ≠ total','PDF sem texto (digitalizado)':'PDF has no text (scanned)','Viatura repetida nesta seleção':'Vehicle repeated in this selection','IVA %':'VAT %','A ler o PDF…':'Reading the PDF…','Não consegui ler o PDF':'Could not read the PDF','Leitura do PDF':'PDF reading','PDF sem texto (digitalizado) — preencha à mão':'PDF has no text (scanned) — fill in by hand','✓ Totais conferem':'✓ Totals match',
 'Pagamentos a Prestadores':'Provider Payments','Painel':'Dashboard','Procurar talão, fatura, matrícula, projeto…':'Search slip, invoice, plate, project…','+ Novo':'+ New','Exportar Excel':'Export Excel','Definições':'Settings','Sair':'Sign out','Entrar':'Sign in','Palavra-passe':'Password','A carregar…':'Loading…',
@@ -202,6 +203,10 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^(\d+) marcada\(s\)$/,m=>`${m[1]} ticked`],
+[/^Desconto (.+) repartido por (\d+) fatura\(s\)$/,m=>`Discount ${m[1]} split over ${m[2]} invoice(s)`],
+[/^Pago a mais: (.+)$/,m=>`Overpaid: ${m[1]}`],
+[/^O valor pago é maior que o total das faturas em (.+)\. Continuar\?$/,m=>`Amount paid is more than the invoices total by ${m[1]}. Continue?`],
 [/^(\d+) PDFs lidos — uma fatura por PDF$/,m=>`${m[1]} PDFs read — one invoice per PDF`],
 [/^A ler (\d+) PDFs…$/,m=>`Reading ${m[1]} PDFs…`],
 [/^(\d+) faturas criadas$/,m=>`${m[1]} invoices created`],
@@ -357,7 +362,7 @@ function expected(r){if(prov(r.pid).cat!=='transporte'||!(r.lines||[]).length)re
  for(const l of r.lines){if(!l.item)return null;const x=rateFor(r.pid,routeOf(r),l.item,r.date);if(!x)return null;t+=(x.per==='viagem'?1:n(l.q))*n(x.price)}return t}
 const invPaid=i=>S.payments.filter(p=>p.invId===i.id).reduce((s,p)=>s+n(p.amount),0);
 const invTotal=i=>Math.round((n(i.sub)-n(i.disc))*100)/100; /* amount to pay = without VAT */
-const invVat=i=>Math.round((n(i.sub)-n(i.disc))*n(i.vat))/100;const invGross=i=>Math.round((invTotal(i)+invVat(i))*100)/100;
+const invVat=i=>Math.round(n(i.sub)*n(i.vat))/100;const invGross=i=>Math.round((n(i.sub)+invVat(i))*100)/100; /* as on the provider's document, before our discount */
 function invStatus(i){const t=invTotal(i),p=invPaid(i);if(p>=t-0.5&&t>0)return'Pago';if(p>0)return'Parcial';if(i.due&&i.due<today())return'Vencido';return'Por pagar'}
 const linkedSum=i=>S.records.filter(r=>r.invId===i.id).reduce((s,r)=>s+n(r.total),0);
 function recFin(r){if(!r.invId)return'Não faturado';const i=S.invoices.find(x=>x.id===r.invId);return i?invStatus(i):'Não faturado'}
@@ -562,8 +567,26 @@ async function saveInv(){readForm(cur.o);const i=cur.o;i.check=!!$('#dBody [data
   log(i.pid,`${i.id?'Atualizou':'Registou'} fatura ${i.no} · ${mt0(i.total)} · ${cur.sel.size} movimento(s)`);closeDrawer();toast('Fatura guardada')}catch(e){fail(e)}}
 
 /* payment */
+const invBal=i=>Math.round((invTotal(i)-invPaid(i))*100)/100;
+/* split a payment over several invoices: settle=true → difference becomes discount, shared by balance */
+function payPlan(){const x=cur.o,I=S.invoices.filter(i=>cur.pick&&cur.pick.has(i.id)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')),tot=Math.round(I.reduce((s,i)=>s+invBal(i),0)*100)/100,paid=Math.round(n(x.amount)*100)/100;
+ const rows=I.map(i=>({i,bal:invBal(i),disc:0,pay:0}));if(!rows.length)return{rows,tot,paid,disc:0};
+ if(x._settle&&paid<tot){const D=Math.round((tot-paid)*100);let used=0;rows.forEach((r,k)=>{const c=k===rows.length-1?D-used:Math.round(D*r.bal/tot);used+=c;r.disc=c/100;r.pay=Math.round((r.bal-r.disc)*100)/100})}
+ else{let left=paid;rows.forEach((r,k)=>{r.pay=Math.round(Math.min(r.bal,Math.max(0,left))*100)/100;left=Math.round((left-r.pay)*100)/100})}
+ return{rows,tot,paid,disc:x._settle&&paid<tot?Math.round((tot-paid)*100)/100:0}}
 function payForm(){const x=cur.o,open=S.invoices.filter(i=>i.pid===x.pid&&(invStatus(i)!=='Pago'||i.id===x.invId));
- return`<div class="form">${!x.id&&V.p==='painel'?sel('pid','Prestador',x.pid,S.providers.map(p=>[p.id,p.name]),'full',false):''}
+ if(!x.id){const P=payPlan();return`<div class="form">${V.p==='painel'?sel('pid','Prestador',x.pid,S.providers.map(p=>[p.id,p.name]),'full',false):''}</div>
+ <div class="sec">Faturas a pagar<span class="sub">${cur.pick.size} marcada(s)</span></div>
+ ${open.length?`<div class="scroll" style="max-height:300px;overflow-y:auto"><table><thead><tr><th></th><th>Nº</th><th>Data</th><th class="num">Saldo sem IVA</th>${cur.pick.size?'<th class="num">Desconto</th><th class="num">Pago</th>':''}</tr></thead><tbody>${open.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const r=P.rows.find(r=>r.i.id===i.id);return`<tr><td style="width:34px"><input type="checkbox" data-pinv="${i.id}" ${cur.pick.has(i.id)?'checked':''} style="width:20px;height:20px"></td><td><b>${esc(i.no)}</b><div class="sub">${esc(String(i.notes||'').split('\n')[0].split(' · ')[0])}</div></td><td>${dd(i.date)}</td><td class="num">${mt(invBal(i))}</td>${cur.pick.size?`<td class="num">${r&&r.disc?mt(r.disc):''}</td><td class="num">${r?mt(r.pay):''}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="sub">Sem faturas em aberto.</div>'}
+ <div class="form" style="margin-top:12px">${cur.pick.size?`<label class="f">Total das faturas (MT)<input disabled value="${esc(mt(P.tot))}"></label>`:''}
+ ${inp('amount',cur.pick.size?'Valor pago (MT)':'Valor (MT)',x.amount)}
+ ${cur.pick.size?`<label class="f full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="_settle" ${x._settle?'checked':''} style="min-height:auto;width:20px;height:20px"> Liquidar: a diferença é desconto e as faturas ficam pagas</label>
+ <div class="tot full"><span>${P.disc?`Desconto ${mt(P.disc)} repartido por ${P.rows.length} fatura(s)`:''}</span><span class="${P.paid>P.tot+0.005?'diff':'ok'}">${P.paid>P.tot+0.005?`Pago a mais: ${mt(P.paid-P.tot)}`:(x._settle||P.paid>=P.tot-0.005)&&P.paid?'✓ Faturas ficam pagas':''}</span></div>`:''}
+ ${inp('date','Data do pagamento',x.date,'date')}${sel('method','Método',x.method,METHODS)}${inp('ref','Referência / nº cheque / transação',x.ref)}
+ ${sel('company','Pago por (empresa)',x.company,S.settings.companies)}
+ <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="check" ${x.check?'checked':''} style="min-height:auto;width:20px;height:20px"> Por confirmar (CHECK)</label></div>
+ <div class="sec">Comprovativo<button class="btn sm" data-act="addFile">+ Anexar</button></div>${filesHTML(x.files)}<div class="form" style="margin-top:14px">${ta('notes','Notas',x.notes)}</div>`}
+ return`<div class="form">
  ${sel('invId','Fatura',x.invId,open.map(i=>[i.id,`${i.no} · saldo ${mt0(invTotal(i)-invPaid(i)+(i.id===x.invId&&x.id?n(S.payments.find(p=>p.id===x.id)?.amount):0))}`]),'full')}
  ${inp('date','Data do pagamento',x.date,'date')}${inp('amount','Valor (MT)',x.amount)}${sel('method','Método',x.method,METHODS)}${inp('ref','Referência / nº cheque / transação',x.ref)}
  ${sel('company','Pago por (empresa)',x.company,S.settings.companies)}
@@ -571,8 +594,14 @@ function payForm(){const x=cur.o,open=S.invoices.filter(i=>i.pid===x.pid&&(invSt
  <div class="sec">Comprovativo<button class="btn sm" data-act="addFile">+ Anexar</button></div>${filesHTML(x.files)}<div class="form" style="margin-top:14px">${ta('notes','Notas',x.notes)}</div>`}
 function openPay(id,pid,invId){const x=id?clone(S.payments.find(p=>p.id===id)):{pid:pid||(V.p!=='painel'?V.p:S.providers[0]?.id),date:today(),method:'Transferência',files:[],invId:invId||''};if(!x)return;
  if(!id&&invId){const i=S.invoices.find(z=>z.id===invId);if(i){const bal=invTotal(i)-invPaid(i),adv=n(prov(i.pid).advance);x.amount=adv&&invPaid(i)===0?Math.round(invTotal(i)*adv)/100:Math.round(bal*100)/100;x.company=i.company}}
- cur={type:'pay',o:x};openDrawer((id?'Pagamento':'Novo pagamento')+' · '+prov(x.pid).name,payForm(),`${id?'<button class="btn grow" data-act="delPay">Apagar</button>':'<span class="grow"></span>'}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="savePay">Guardar</button>`)}
+ if(!id)x._settle=false;cur={type:'pay',o:x,pick:new Set(!id&&invId?[invId]:[])};openDrawer((id?'Pagamento':'Novo pagamento')+' · '+prov(x.pid).name,payForm(),`${id?'<button class="btn grow" data-act="delPay">Apagar</button>':'<span class="grow"></span>'}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" data-act="savePay">Guardar</button>`)}
 async function savePay(){readForm(cur.o);const x=cur.o;x.check=!!$('#dBody [data-k=check]')?.checked;if(!n(x.amount))return toast('Indique o valor');
+ if(!x.id&&cur.pick.size){const P=payPlan();if(P.paid>P.tot+0.005&&!await ask(`O valor pago é maior que o total das faturas em ${mt(P.paid-P.tot)}. Continuar?`,'Continuar'))return;
+  const nos=P.rows.map(r=>r.i.no).join(', '),grp=P.rows.length>1?`Pagamento conjunto de ${P.rows.length} faturas (${nos}) · total ${mt(P.tot)} · pago ${mt(P.paid)}${P.disc?` · desconto ${mt(P.disc)}`:''}`:'';
+  try{for(const r of P.rows){if(r.disc){const i=clone(r.i);i.disc=Math.round((n(i.disc)+r.disc)*100)/100;i.notes=[i.notes,`Desconto ${mt(r.disc)} no pagamento de ${dd(x.date)}${P.rows.length>1?' (repartido de '+mt(P.disc)+')':''}`].filter(Boolean).join('\n');await put('invoices',i)}
+    if(r.pay>0)await put('payments',{pid:x.pid,invId:r.i.id,date:x.date,amount:r.pay,method:x.method,ref:x.ref,company:x.company||r.i.company,check:x.check,files:x.files||[],notes:[x.notes,grp].filter(Boolean).join('\n')})}
+   if(P.paid>P.tot+0.005)await put('payments',{pid:x.pid,invId:'',date:x.date,amount:Math.round((P.paid-P.tot)*100)/100,method:x.method,ref:x.ref,company:x.company,check:x.check,files:x.files||[],notes:['Excedente do pagamento conjunto',grp].filter(Boolean).join('\n')});
+   log(x.pid,`Pagamento ${mt(P.paid)} ${x.method||''} · faturas ${nos}${P.disc?' · desconto '+mt(P.disc):''}`);closeDrawer();toast('Pagamento guardado')}catch(e){fail(e)}return}
  const i=S.invoices.find(z=>z.id===x.invId);if(i){const other=S.payments.filter(p=>p.invId===i.id&&p.id!==x.id).reduce((s,p)=>s+n(p.amount),0);if(other+n(x.amount)>invTotal(i)+1&&!await ask(`Com este pagamento a fatura ${i.no} fica paga a mais em ${mt0(other+n(x.amount)-invTotal(i))}. Continuar?`,'Continuar'))return}
  try{await put('payments',x);log(x.pid,`Pagamento ${mt0(x.amount)} ${x.method||''}${i?' · fatura '+i.no:''}`);closeDrawer();toast('Pagamento guardado')}catch(e){fail(e)}}
 
@@ -941,6 +970,8 @@ document.addEventListener('change',e=>later(()=>onChange(e)));
 function onChange(e){const t=e.target;if(!t.isConnected&&!t.dataset.f)return;
  if(t.dataset.f){V[t.dataset.f]=t.value;draw();return}
  if(t.dataset.pick){cur.sel[t.checked?'add':'delete'](t.dataset.pick);refreshInv();return}
+ if(t.dataset.pinv&&cur.type==='pay'){readForm(cur.o);const was=payPlan().tot;cur.pick[t.checked?'add':'delete'](t.dataset.pinv);const P=payPlan();if(!n(cur.o.amount)||Math.abs(n(cur.o.amount)-was)<0.005)cur.o.amount=P.tot||'';cur.o._settle=cur.pick.size>1||(cur.o._settle&&cur.pick.size===1);const i=S.invoices.find(z=>z.id===t.dataset.pinv);if(i&&!cur.o.company)cur.o.company=i.company;repaint(payForm());return}
+ if(cur.type==='pay'&&!cur.o.id&&['amount','_settle'].includes(t.dataset.k)){readForm(cur.o);repaint(payForm());return}
  if(!cur)return;
  if(cur.type==='imp'&&t.dataset.k&&t.dataset.k.startsWith('_')){impRead();repaint(impForm());return}
  if(cur.type==='trf'){refreshTr();return}
