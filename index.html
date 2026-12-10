@@ -50,7 +50,7 @@ main{padding:16px max(3vw,14px) 50px;max-width:1400px;margin:0 auto}
 .filters select,.filters input{min-height:34px;font-size:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:6px 10px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
-th.srt{cursor:pointer;user-select:none}th.srt:hover{color:var(--ink,#111)}th.srt[data-sort]:not([data-sort=''])::after{content:' ' attr(data-sort);color:var(--acc)}.tfr th{padding:4px 6px 8px;border-bottom:1px solid var(--line)}.tfr input,.tfr select{width:100%;min-width:60px;font:inherit;font-size:12px;font-weight:400;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel,#fff);min-height:auto}.tfc{display:flex;gap:8px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);min-height:0}.tfc:empty{display:none}
+th.srt{cursor:pointer;user-select:none}th.srt:hover{color:var(--ink,#111)}th.srt[data-sort]:not([data-sort=''])::after{content:' ' attr(data-sort);color:var(--acc)}.tfr th{padding:4px 6px 8px;border-bottom:1px solid var(--line)}.tfr input,.tfr select{width:100%;min-width:66px;font:inherit;font-size:12px;font-weight:400;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel,#fff);min-height:auto}.tfc{display:flex;gap:8px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);min-height:0}.tfc:empty{display:none}
 th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
@@ -160,6 +160,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Descrição':'Description','Descrição (viatura, cliente, trabalho)':'Description (vehicle, client, job)','✓ Confirmadas para pagar':'✓ Confirmed to pay','Por confirmar':'Not confirmed yet','Retirar':'Remove',
 'Confirmada para pagar':'Confirmed to pay','Confirmar para pagar':'Confirm to pay',
 'Filtrar':'Filter','> dd/mm/aaaa':'> dd/mm/yyyy','Todos':'All','Ordenar':'Sort','Limpar filtros':'Clear filters',
 'Faturas a pagar':'Invoices to pay','Saldo sem IVA':'Balance without VAT','Desconto':'Discount','Pago':'Paid','Total das faturas (MT)':'Invoices total (MT)','Valor pago (MT)':'Amount paid (MT)','Liquidar: a diferença é desconto e as faturas ficam pagas':'Settle: the difference is a discount and the invoices become paid','✓ Faturas ficam pagas':'✓ Invoices become paid','Sem faturas em aberto.':'No open invoices.',
@@ -206,6 +207,9 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^(\d+) fatura\(s\) em aberto · sem IVA$/,m=>`${m[1]} open invoice(s) · without VAT`],
+[/^Retirar a confirmação da fatura nº (\S+)\?$/,m=>`Remove the confirmation of invoice no. ${m[1]}?`],
+[/^Não gravou a confirmação: (.+)$/,m=>`Confirmation not saved: ${m[1]}`],
 [/^Confirmada para pagar (\S+)(.*)$/,m=>`Confirmed to pay ${m[1]}${m[2]}`],
 [/^(\d+) marcada\(s\)$/,m=>`${m[1]} ticked`],
 [/^Desconto (.+) repartido por (\d+) fatura\(s\)$/,m=>`Discount ${m[1]} split over ${m[2]} invoice(s)`],
@@ -425,7 +429,7 @@ function enhanceTables(){const K=V.p+'|'+V.tab+'|'+(($('#q')||{}).value||'');
   const fr=document.createElement('tr');fr.className='tfr';
   for(let k=0;k<cols;k++){const th=document.createElement('th');const h=head.cells[k];if(data.some(r=>r.cells[k]?.querySelector('input[type=checkbox]'))){th.innerHTML=`<select data-tfc="${k}"><option value="">${esc(tr('Todos'))}</option><option value="✓y" ${st.f[k]==='✓y'?'selected':''}>✓</option><option value="✓n" ${st.f[k]==='✓n'?'selected':''}>—</option></select>`}else if(h.innerText.trim()&&!h.querySelector('input')){
     const vals=[...new Set(data.map(r=>(r.cells[k]?.innerText||'').trim().split('\n')[0].trim()).filter(Boolean))];const nums=vals.length&&vals.every(v=>cellVal({innerText:v}).num);
-    if(!nums&&vals.length>1&&vals.length<=8&&data.length>3){th.innerHTML=`<select data-tfc="${k}"><option value="">${esc(tr('Todos'))}</option>${vals.sort().map(v=>`<option value="==${esc(v)}" ${st.f[k]==='=='+v?'selected':''}>${esc(v)}</option>`).join('')}</select>`}
+    if(!nums&&!h.classList.contains('tf-text')&&vals.length>1&&vals.length<=8&&data.length>3){th.innerHTML=`<select data-tfc="${k}"><option value="">${esc(tr('Todos'))}</option>${vals.sort().map(v=>`<option value="==${esc(v)}" ${st.f[k]==='=='+v?'selected':''}>${esc(v)}</option>`).join('')}</select>`}
     else th.innerHTML=`<input data-tfc="${k}" placeholder="${nums?(/\d{2}\/\d{2}\/\d{4}/.test(vals[0])?'> dd/mm/aaaa':'> < ='):'Filtrar'}" value="${esc(st.f[k]||'')}">`}fr.appendChild(th)}
   tb.tHead.appendChild(fr);
   const wrap=tb.closest('.scroll')||tb;if(!wrap.previousElementSibling?.classList?.contains('tfc')){const c=document.createElement('div');c.className='tfc';wrap.before(c)}tb._cnt=wrap.previousElementSibling;
@@ -488,8 +492,9 @@ function tabMov(pid){const c=cat(pid);let R=S.records.filter(r=>r.pid===pid);
  ${R.map(r=>{const e=tr?expected(r):null,df=e!=null&&Math.abs(e-n(r.total))>1;return`<tr class="click ${r.conf?'done':''}" data-open="rec:${r.id}"><td class="cf"><input type="checkbox" data-conf="${r.id}" ${r.conf?'checked':''} ${canWrite?'':'disabled'} title="${r.conf?'Conferido '+dd(r.confAt||'')+(r.confBy?' · '+esc(r.confBy):''):'Marcar como conferido'}"></td><td>${dd(r.date)}</td><td>${esc(r.slip||r.quote||r.ref||'')}${r.slip&&r.ref?`<div class="sub">${esc(r.ref)}</div>`:''}</td><td>${recLabel(r)}${r.check?' <span class="flag">CHECK</span>':''}${(r.files||[]).length?` <span class="sub">· ${r.files.length} ficheiro(s)</span>`:''}</td>
  ${tr?`<td class="num">${(()=>{const q=recQty(r),X=recTransfers(r),oq=X.reduce((s,t)=>s+(t.lines||[]).reduce((a,l)=>a+n(l.q),0),0);return(q?q.toLocaleString('en-US'):'<span class="sub">—</span>')+(X.length&&oq&&oq!==q?`<div class="sub" style="color:var(--acc)" title="Quantidade nos nossos documentos">nosso: ${oq.toLocaleString('en-US')}</div>`:'')})()}</td>`:''}<td class="num">${r.total?mt0(r.total):'—'}</td>${tr?`<td class="num ${df?'diff':''}">${e==null?'<span class="sub">—</span>':mt0(e)}</td><td>${(()=>{const X=recTransfers(r),O=ourDocs(r),seen=new Set(X.map(x=>String(x.doc_no||'').trim().toUpperCase()));const parts=[...X.map(x=>`<a href="#" data-open="trf:${x.id}">${esc(x.doc_no||x.doc_type)}</a> ${pillMatch(tfin(x).match)}`),...O.filter(x=>!seen.has(String(x.n).trim().toUpperCase())).map(x=>esc(x.n))];const tot=X.reduce((s,x)=>s+n(tfin(x).doc_amount),0)+O.filter(x=>!seen.has(String(x.n).trim().toUpperCase())).reduce((s,x)=>s+n(x.a),0);return parts.length?parts.join('<br>')+(tot?`<div class="sub">${mt0(tot)}</div>`:''):'<span class="sub">—</span>'})()}</td>`:''}<td>${pillSt(r)}</td><td>${pillFin(recFin(r))}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty">Sem ${esc(c.plural.toLowerCase())} ${V.fs||V.ff||V.fm?'com estes filtros':'ainda'}. Use “+ ${esc(c.noun)}”.</div>`}`}
 function tabFat(pid){const I=S.invoices.filter(i=>i.pid===pid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
- return I.length?`<div class="scroll"><table class="stack"><thead><tr><th style="width:34px" title="Confirmada para pagar">✓</th><th>Nº</th><th>Data</th><th>Vence</th><th>Empresa</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th class="num">Pago</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody>
- ${I.map(i=>`<tr class="click" data-open="inv:${i.id}"><td class="cf"><input type="checkbox" data-iconf="${i.id}" ${i.conf?'checked':''} ${canWrite?'':'disabled'} title="${i.conf?'Confirmada para pagar '+dd(i.confAt||'')+(i.confBy?' · '+esc(i.confBy):''):'Confirmar para pagar'}"></td><td><b>${esc(i.no)}</b>${i.check?' <span class="flag">CHECK</span>':''}<div class="sub">${S.records.filter(r=>r.invId===i.id).length} movimento(s)</div></td><td>${dd(i.date)}</td><td>${dd(i.due)}</td><td>${esc(i.company||'')}</td><td class="num">${mt(invTotal(i))}</td><td class="num sub">${mt(invGross(i))}</td><td class="num">${mt(invPaid(i))}</td><td class="num">${mt(invTotal(i)-invPaid(i))}</td><td>${pillFin(invStatus(i))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem faturas registadas.</div>'}
+ const C=I.filter(i=>i.conf&&invStatus(i)!=='Pago'),U=I.filter(i=>!i.conf&&invStatus(i)!=='Pago'),bal=L=>L.reduce((s,i)=>s+invTotal(i)-invPaid(i),0);
+ return I.length?`<div class="kpis" style="margin-bottom:12px"><div class="kpi" style="border:2px solid #16a34a"><small>✓ Confirmadas para pagar</small><div>${mt(bal(C))}</div><span class="sub">${C.length} fatura(s) em aberto · sem IVA</span></div><div class="kpi"><small>Por confirmar</small><div>${mt(bal(U))}</div><span class="sub">${U.length} fatura(s) em aberto · sem IVA</span></div></div><div class="scroll"><table class="stack"><thead><tr><th style="width:34px" title="Confirmada para pagar">✓</th><th>Nº</th><th class="tf-text" style="min-width:200px">Descrição</th><th>Data</th><th>Vence</th><th>Empresa</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th class="num">Pago</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody>
+ ${I.map(i=>`<tr class="click" data-open="inv:${i.id}"><td class="cf"><input type="checkbox" data-iconf="${i.id}" ${i.conf?'checked':''} ${canWrite?'':'disabled'} title="${i.conf?'Confirmada para pagar '+dd(i.confAt||'')+(i.confBy?' · '+esc(i.confBy):''):'Confirmar para pagar'}"></td><td><b>${esc(i.no)}</b>${i.check?' <span class="flag">CHECK</span>':''}<div class="sub">${S.records.filter(r=>r.invId===i.id).length} movimento(s)</div></td><td>${esc(i.descr||'')}</td><td>${dd(i.date)}</td><td>${dd(i.due)}</td><td>${esc(i.company||'')}</td><td class="num">${mt(invTotal(i))}</td><td class="num sub">${mt(invGross(i))}</td><td class="num">${mt(invPaid(i))}</td><td class="num">${mt(invTotal(i)-invPaid(i))}</td><td>${pillFin(invStatus(i))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem faturas registadas.</div>'}
 function tabPag(pid){const P=S.payments.filter(p=>p.pid===pid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  return P.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Fatura</th><th>Método</th><th>Referência</th><th>Empresa</th><th class="num">Valor</th></tr></thead><tbody>
  ${P.map(p=>{const i=S.invoices.find(x=>x.id===p.invId);return`<tr class="click" data-open="pay:${p.id}"><td>${dd(p.date)}</td><td>${i?esc(i.no):'<span class="sub">por conta</span>'}${p.check?' <span class="flag">CHECK</span>':''}</td><td>${esc(p.method||'')}</td><td>${esc(p.ref||'')}</td><td>${esc(p.company||'')}</td><td class="num">${mt0(p.amount)}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Sem pagamentos registados.</div>'}
@@ -580,7 +585,7 @@ function invForm(){const i=cur.o,p=prov(i.pid);const cand=S.records.filter(r=>r.
  <div id="chk">${cur.chk||''}</div>
  <div class="form">${!i.id&&V.p==='painel'?sel('pid','Prestador',i.pid,S.providers.map(x=>[x.id,x.name]),'full',false):''}
  ${inp('no','Nº da fatura',i.no)}${inp('date','Data',i.date,'date')}${inp('due','Vencimento',i.due,'date')}${sel('company','Empresa que paga',i.company,S.settings.companies)}
- ${inp('sub','Subtotal (MT)',i.sub)}${inp('disc','Desconto (MT)',i.disc)}${inp('vat','IVA %',i.vat)}
+ ${inp('descr','Descrição (viatura, cliente, trabalho)',i.descr,'text','full')}${inp('sub','Subtotal (MT)',i.sub)}${inp('disc','Desconto (MT)',i.disc)}${inp('vat','IVA %',i.vat)}
  <label class="f">Total sem IVA (a pagar)<input disabled value="${esc(mt(invTotal(i)))}" style="font-weight:700"></label><label class="f">IVA<input disabled value="${esc(mt(invVat(i)))}"></label><label class="f">Total com IVA<input disabled value="${esc(mt(invGross(i)))}"></label>
  <label class="f full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="check" ${i.check?'checked':''} style="min-height:auto;width:20px;height:20px"> Por confirmar (CHECK)</label></div>
  <div class="sec">${esc(cat(i.pid).plural)} nesta fatura<span><button class="btn sm" data-act="selAll">Marcar todos por faturar</button> <button class="btn sm" data-act="useSum">Subtotal = soma</button></span></div>
@@ -616,7 +621,7 @@ function payPlan(){const x=cur.o,I=S.invoices.filter(i=>cur.pick&&cur.pick.has(i
 function payForm(){const x=cur.o,open=S.invoices.filter(i=>i.pid===x.pid&&(invStatus(i)!=='Pago'||i.id===x.invId));
  if(!x.id){const P=payPlan();return`<div class="form">${V.p==='painel'?sel('pid','Prestador',x.pid,S.providers.map(p=>[p.id,p.name]),'full',false):''}</div>
  <div class="sec">Faturas a pagar<span class="sub">${cur.pick.size} marcada(s)</span></div>
- ${open.length?`<div class="scroll" style="max-height:300px;overflow-y:auto"><table><thead><tr><th></th><th>Nº</th><th>Data</th><th class="num">Saldo sem IVA</th>${cur.pick.size?'<th class="num">Desconto</th><th class="num">Pago</th>':''}</tr></thead><tbody>${open.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const r=P.rows.find(r=>r.i.id===i.id);return`<tr><td style="width:34px"><input type="checkbox" data-pinv="${i.id}" ${cur.pick.has(i.id)?'checked':''} style="width:20px;height:20px"></td><td><b>${esc(i.no)}</b>${i.conf?' <span class="ok" title="Confirmada para pagar">✓</span>':''}<div class="sub">${esc(String(i.notes||'').split('\n')[0].split(' · ')[0])}</div></td><td>${dd(i.date)}</td><td class="num">${mt(invBal(i))}</td>${cur.pick.size?`<td class="num">${r&&r.disc?mt(r.disc):''}</td><td class="num">${r?mt(r.pay):''}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="sub">Sem faturas em aberto.</div>'}
+ ${open.length?`<div class="scroll" style="max-height:300px;overflow-y:auto"><table><thead><tr><th></th><th>Nº</th><th>Data</th><th class="num">Saldo sem IVA</th>${cur.pick.size?'<th class="num">Desconto</th><th class="num">Pago</th>':''}</tr></thead><tbody>${open.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const r=P.rows.find(r=>r.i.id===i.id);return`<tr><td style="width:34px"><input type="checkbox" data-pinv="${i.id}" ${cur.pick.has(i.id)?'checked':''} style="width:20px;height:20px"></td><td><b>${esc(i.no)}</b>${i.conf?' <span class="ok" title="Confirmada para pagar">✓</span>':''}<div class="sub">${esc(i.descr||String(i.notes||'').split('\n')[0].split(' · ')[0])}</div></td><td>${dd(i.date)}</td><td class="num">${mt(invBal(i))}</td>${cur.pick.size?`<td class="num">${r&&r.disc?mt(r.disc):''}</td><td class="num">${r?mt(r.pay):''}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<div class="sub">Sem faturas em aberto.</div>'}
  <div class="form" style="margin-top:12px">${cur.pick.size?`<label class="f">Total das faturas (MT)<input disabled value="${esc(mt(P.tot))}"></label>`:''}
  ${inp('amount',cur.pick.size?'Valor pago (MT)':'Valor (MT)',x.amount)}
  ${cur.pick.size?`<label class="f full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-k="_settle" ${x._settle?'checked':''} style="min-height:auto;width:20px;height:20px"> Liquidar: a diferença é desconto e as faturas ficam pagas</label>
@@ -700,13 +705,14 @@ function parseInvText(L){const T=L.join('\n'),R={lines:[]};let m;
   else if(m=l.match(/^(\d+(?:[.,]\d+)?)\s+(.+?)\s+(\d[\d.,]*[.,]\d{2})\s+(\d[\d.,]*[.,]\d{2})$/)){const q=pmoney(m[1]),pu=pmoney(m[3]),t=pmoney(m[4]);if(q&&pu!=null&&t!=null)R.lines.push({q,desc:m[2].replace(/\s{2,}/g,' · '),pu,t})}
   else if(!R.work&&(m=l.match(/^(?:Branding de .+|Trab\.\s+\S.+)$/i)))R.work=l.replace(/^Trab\.\s+/i,'').replace(/\s{2,}/g,' ')}
  return R}
+function pdfDescr(R,file){return R.plate?'Viatura '+R.plate:(R.work||(R.lines[0]?R.lines[0].desc.split(' · ').pop():'')||String(file?.name||'').replace(/\.pdf$/i,''))}
 function companyOf(client){const c=String(client||'').toLowerCase(),C=S.settings.companies||[];const pick=(re,name)=>re.test(c)&&(C.find(x=>x.toLowerCase()===name.toLowerCase())||name);
  return pick(/perfumaria|cpcm/,'CPCM')||pick(/k\s*-?\s*import/,'K Import')||pick(/galer/,'Galerie Madi')||pick(/tsutsuma/,'Tsutsuma')||pick(/elite/,'Elite')||''}
 async function readInvPdf(file){let L;try{toast('A ler o PDF…');L=await pdfLines(file)}catch(e){toast('Não consegui ler o PDF');return}
  const R=parseInvText(L);if(!R.no&&R.sub==null&&R.total==null){cur.chk=`<div class="card"><h3>Leitura do PDF</h3><div class="sub">PDF sem texto (digitalizado) — preencha à mão</div></div>`;return}
  readForm(cur.o);const i=cur.o,isNew=!i.id,set=(k,v)=>{if(v==null||v==='')return;if(isNew||i[k]===''||i[k]==null||(typeof i[k]==='number'&&!i[k]))i[k]=v};
  set('no',R.no);if(R.date){set('date',R.date);if(isNew)i.due=addDays(R.date,n(prov(i.pid).terms)||30)}
- const co=companyOf(R.client);if(co)set('company',co);
+ const co=companyOf(R.client);if(co)set('company',co);set('descr',pdfDescr(R,file));
  const sub=R.sub!=null?R.sub:(R.lines.length?Math.round(R.lines.reduce((s,x)=>s+x.t,0)*100)/100:null);
  if(sub!=null){set('sub',sub);if(isNew)i.sub=sub}
  if(isNew)i.vat=(R.ivaPct!=null?R.ivaPct:(R.total!=null&&sub?Math.round((R.total/sub-1)*10000)/100:0));
@@ -730,7 +736,7 @@ function invFromPdf(R,pid,file){const p=prov(pid),fx=v=>(Math.round(v*100)/100).
  const sub=R.sub!=null?R.sub:(R.lines.length?Math.round(R.lines.reduce((s,x)=>s+x.t,0)*100)/100:0),date=R.date||today();
  const vat=R.ivaPct!=null?R.ivaPct:(R.total!=null&&sub?Math.round((R.total/sub-1)*10000)/100:0);
  const info=[R.plate?'Viatura '+R.plate:(R.work||''),R.sub!=null?'Subtotal PDF '+fx(R.sub):'',R.ivaAmt!=null?`IVA ${R.ivaPct}% ${fx(R.ivaAmt)}`:'',R.total!=null?'Total PDF '+fx(R.total):''].filter(Boolean).join(' · ');
- const o={pid,no:R.no||'',date,due:addDays(date,n(p.terms)||30),company:companyOf(R.client)||p.company||'',sub,disc:0,vat,check:false,files:[file],notes:[info,R.lines.map(x=>`${x.q} × ${x.desc} @ ${fx(x.pu)} = ${fx(x.t)}`).join('\n')].filter(Boolean).join('\n')};
+ const o={pid,descr:pdfDescr(R,{name:file.name}),no:R.no||'',date,due:addDays(date,n(p.terms)||30),company:companyOf(R.client)||p.company||'',sub,disc:0,vat,check:false,files:[file],notes:[info,R.lines.map(x=>`${x.q} × ${x.desc} @ ${fx(x.pu)} = ${fx(x.t)}`).join('\n')].filter(Boolean).join('\n')};
  const W=[];if(!R.no)W.push('Sem nº da fatura');
  if(R.no){const d=S.invoices.find(x=>x.pid===pid&&String(x.no).trim().toLowerCase()===String(R.no).trim().toLowerCase());if(d)W.push(`Já existe fatura nº ${R.no}`)}
  if(R.plate){const re=new RegExp(R.plate.split(' ').slice(0,2).join('[\\s-]*'),'i');for(const x of S.invoices.filter(x=>x.pid===pid&&(re.test(x.notes||'')||(x.files||[]).some(f=>re.test(f.name||'')))))W.push(`Viatura já na fatura nº ${x.no}`)}
@@ -808,7 +814,11 @@ async function syncDocs(r,rows,prev){const key=String(r.slip||r.ref||'').trim();
    await finSet(id,{doc_amount:x.a===''||x.a==null?null:n(x.a)})}}
  for(const tid of prev)if(!keep.has(tid)){const t=S.transfers.find(z=>z.id===tid);if(!t)continue;const {error}=await sb.from('prest_transfers').update({slips:(t.slips||[]).filter(s=>U(s)!==U(key)),updated_at:now}).eq('id',tid);if(error)throw error}
  await loadTransfers()}
-async function toggleInvConf(id,on){const i0=S.invoices.find(x=>x.id===id);if(!i0)return;const i=clone(i0);i.conf=on;i.confAt=on?today():'';i.confBy=on?(ME.nome||''):'';try{await put('invoices',i);Object.assign(i0,{conf:i.conf,confAt:i.confAt,confBy:i.confBy});draw()}catch(err){toast('Erro: '+err.message);draw()}}
+const PEND={};
+async function toggleInvConf(id,on){const i0=S.invoices.find(x=>x.id===id);if(!i0)return;
+ if(!on&&!await ask(`Retirar a confirmação da fatura nº ${i0.no}?`,'Retirar')){draw();return}
+ PEND[id]=on;Object.assign(i0,{conf:on,confAt:on?today():'',confBy:on?(ME.nome||''):''});draw();
+ for(let k=0;k<3;k++){try{const i=clone(S.invoices.find(x=>x.id===id)||i0);i.conf=on;i.confAt=on?(i0.confAt||today()):'';i.confBy=on?(i0.confBy||ME.nome||''):'';await put('invoices',i);delete PEND[id];return}catch(err){if(k===2){delete PEND[id];const x=S.invoices.find(z=>z.id===id);if(x)x.conf=!on;toast('Não gravou a confirmação: '+err.message);draw()}else await new Promise(r=>setTimeout(r,800))}}}
 async function confTrf(r){const X=recTransfers(r).filter(t=>tfin(t).match==='Pendente');for(const t of X)await finSet(t.id,{match:'Confirmado'});if(X.length)await loadTransfers()}
 async function confRecsFromTrf(t){for(const r0 of trRecs(t)){if(r0.conf)continue;const X=recTransfers(r0);if(X.length&&X.every(x=>tfin(x).match==='Confirmado')){const r=clone(r0);r.conf=true;r.confAt=today();r.confBy=ME.nome||'';await put('records',r);Object.assign(r0,{conf:true,confAt:r.confAt,confBy:r.confBy})}}}
 async function toggleConf(id,on){const r0=S.records.find(x=>x.id===id);if(!r0)return;const r=clone(r0);if(on){r.conf=true;r.confAt=today();r.confBy=ME.nome||''}else{delete r.conf;delete r.confAt;delete r.confBy}try{await put('records',r);Object.assign(r0,{conf:r.conf,confAt:r.confAt,confBy:r.confBy});if(on)await confTrf(r0);if(!on){delete r0.conf;delete r0.confAt;delete r0.confBy}draw()}catch(err){toast('Erro: '+err.message);draw()}}
@@ -962,7 +972,7 @@ const fromRow={
  providers:r=>({...r,order:r.ord,files:r.files||[]}),
  rates:r=>({...r,from:r.valid_from,price:+r.price}),
  records:r=>({...(r.doc||{}),id:r.id,pid:r.pid,date:r.date,status:r.status,statusAt:r.status_at,slip:r.slip||'',ref:r.ref||'',company:r.company||'',total:+r.total,invId:r.inv_id||'',check:r.chk,lines:r.lines||[],history:r.history||[],notes:r.notes||'',files:r.files||[]}),
- invoices:r=>({id:r.id,pid:r.pid,no:r.no,date:r.date,due:r.due||'',company:r.company||'',sub:+r.sub,disc:+r.disc,vat:+r.vat,check:r.chk,conf:!!r.conf,confAt:r.conf_at||'',confBy:r.conf_by||'',notes:r.notes||'',files:r.files||[]}),
+ invoices:r=>({id:r.id,pid:r.pid,no:r.no,date:r.date,due:r.due||'',company:r.company||'',sub:+r.sub,disc:+r.disc,vat:+r.vat,check:r.chk,descr:r.descr||'',conf:PEND[r.id]!=null?PEND[r.id]:!!r.conf,confAt:r.conf_at||'',confBy:r.conf_by||'',notes:r.notes||'',files:r.files||[]}),
  payments:r=>({id:r.id,pid:r.pid,invId:r.inv_id||'',date:r.date,amount:+r.amount,method:r.method||'',ref:r.ref||'',company:r.company||'',check:r.chk,notes:r.notes||'',files:r.files||[]})};
 const nz=v=>v===''||v==null?null:v;
 const toRow={
@@ -970,7 +980,7 @@ const toRow={
  rates:r=>({id:r.id,pid:r.pid,route:nz(r.route),item:r.item,per:r.per||'cx',price:n(r.price),valid_from:r.from,note:nz(r.note)}),
  records:r=>{const doc={};for(const[k,v]of Object.entries(r))if(!['id','pid','date','status','statusAt','slip','ref','company','total','invId','check','lines','history','notes','files'].includes(k)&&v!==''&&v!=null)doc[k]=v;
   return{id:r.id,pid:r.pid,date:nz(r.date),status:r.status,status_at:nz(r.statusAt),slip:nz(r.slip),ref:nz(r.ref),company:nz(r.company),total:n(r.total),inv_id:nz(r.invId),chk:!!r.check,lines:r.lines||[],history:r.history||[],doc,notes:nz(r.notes),files:r.files||[],updated_at:new Date().toISOString()}},
- invoices:i=>({id:i.id,pid:i.pid,no:String(i.no),date:nz(i.date),due:nz(i.due),company:nz(i.company),sub:n(i.sub),disc:n(i.disc),vat:n(i.vat),total:invTotal(i),chk:!!i.check,conf:!!i.conf,conf_at:i.conf?(i.confAt||today()):null,conf_by:i.conf?(i.confBy||null):null,notes:nz(i.notes),files:i.files||[],updated_at:new Date().toISOString()}),
+ invoices:i=>({id:i.id,pid:i.pid,no:String(i.no),date:nz(i.date),due:nz(i.due),company:nz(i.company),sub:n(i.sub),disc:n(i.disc),vat:n(i.vat),total:invTotal(i),chk:!!i.check,descr:nz(i.descr),conf:!!i.conf,conf_at:i.conf?(i.confAt||today()):null,conf_by:i.conf?(i.confBy||null):null,notes:nz(i.notes),files:i.files||[],updated_at:new Date().toISOString()}),
  payments:p=>({id:p.id,pid:p.pid,inv_id:nz(p.invId),date:nz(p.date),amount:n(p.amount),method:nz(p.method),ref:nz(p.ref),company:nz(p.company),chk:!!p.check,notes:nz(p.notes),files:p.files||[],updated_at:new Date().toISOString()})};
 async function fetchAll(t){let out=[],from=0;for(;;){const {data,error}=await sb.from(t).select('*').range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 async function loadKey(k){S[k]=(await fetchAll(TB[k])).map(fromRow[k]);if(k==='records')S.records.sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
@@ -1011,7 +1021,7 @@ function onChange(e){const t=e.target;if(!t.isConnected&&!t.dataset.f)return;
  if(t.dataset.f){V[t.dataset.f]=t.value;draw();return}
  if(t.dataset.pick){cur.sel[t.checked?'add':'delete'](t.dataset.pick);refreshInv();return}
  if(t.dataset.pinv&&cur.type==='pay'){readForm(cur.o);const was=payPlan().tot;cur.pick[t.checked?'add':'delete'](t.dataset.pinv);const P=payPlan();if(!n(cur.o.amount)||Math.abs(n(cur.o.amount)-was)<0.005)cur.o.amount=P.tot||'';cur.o._settle=cur.pick.size>1||(cur.o._settle&&cur.pick.size===1);const i=S.invoices.find(z=>z.id===t.dataset.pinv);if(i&&!cur.o.company)cur.o.company=i.company;repaint(payForm());return}
- if(cur.type==='pay'&&!cur.o.id&&['amount','_settle'].includes(t.dataset.k)){readForm(cur.o);repaint(payForm());return}
+ if(cur&&cur.type==='pay'&&!cur.o.id&&['amount','_settle'].includes(t.dataset.k)){readForm(cur.o);repaint(payForm());return}
  if(!cur)return;
  if(cur.type==='imp'&&t.dataset.k&&t.dataset.k.startsWith('_')){impRead();repaint(impForm());return}
  if(cur.type==='trf'){refreshTr();return}
