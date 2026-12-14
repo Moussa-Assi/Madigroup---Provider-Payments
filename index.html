@@ -363,7 +363,7 @@ const CATS={
  suporte:{label:'Suporte técnico',noun:'Serviço',plural:'Serviços',statuses:['Pedido','Em curso','Concluído','Problema'],final:['Concluído'],
   fields:[['title','Serviço','full'],['location','Local / loja'],['warranty','Garantia até','date']]},
  subscricao:{label:'Subscrição / software',noun:'Mensalidade',plural:'Mensalidades',statuses:['Pendente','Serviço recebido','Problema'],final:['Serviço recebido'],
-  fields:[['period','Mês','month'],['title','Descrição']]},
+  fields:[['vehicle','Viatura (matrícula)','list:vehicles'],['period','Mês','month'],['title','Descrição']]},
  comissao:{label:'Transporte Shoprite (%)',noun:'Envio Shoprite',plural:'Envios Shoprite',statuses:['A caminho','Entregue','Problema'],final:['Entregue'],
   fields:[['sinv','Fatura Shoprite nº'],['province','Província','sel:provinces'],['base','Valor da fatura Shoprite (MT)','num'],['pct','% do transportador','num']]}
 };
@@ -546,7 +546,7 @@ function viewProv(pid){const p=prov(pid),c=CATS[p.cat],b=balance(pid),A=alerts(p
  ${T==='trf'?tabTrf(pid):T==='mov'?tabMov(pid):T==='fat'?tabFat(pid):T==='pag'?tabPag(pid):T==='cc'?tabCC(pid):T==='pre'?tabPre(pid):T==='alr'?(A.map(alertRow).join('')||'<div class="empty">Sem alertas para este prestador.</div>'):tabFic(pid)}`}
 
 function recLabel(r){const k=prov(r.pid).cat;if(k==='transporte')return`${esc(r.origin||'?')} → ${esc(r.dest||'?')}<div class="sub">${esc((r.lines||[]).map(l=>`${l.q} ${l.item||l.d||''}`).join(', '))}${r.sender?' · '+esc(r.sender):''}</div>`;
- if(k==='viaturas')return`<b>${esc(r.vehicle||'')}</b> ${esc(r.title||'')}`;if(k==='comissao')return`Shoprite ${esc(r.sinv||'')} · ${esc(r.province||'')} · ${esc(r.pct||0)}%`;
+ if(k==='viaturas'||(k==='subscricao'&&r.vehicle))return`<b>${esc(r.vehicle||'')}</b> ${esc(r.title||'')}`;if(k==='comissao')return`Shoprite ${esc(r.sinv||'')} · ${esc(r.province||'')} · ${esc(r.pct||0)}%`;
  return`${esc(r.title||(r.lines||[]).map(l=>l.d).join(', '))}${r.location?`<div class="sub">${esc(r.ltype?r.ltype+' · ':'')}${esc(r.location)}</div>`:''}`}
 function tabMov(pid){const c=cat(pid);let R=S.records.filter(r=>r.pid===pid);
  if(V.fs)R=R.filter(r=>(r.status||c.statuses[0])===V.fs);if(V.ff)R=R.filter(r=>recFin(r)===V.ff);if(V.fm)R=R.filter(r=>(r.date||'').startsWith(V.fm));if(V.fc)R=R.filter(r=>V.fc==='yes'?!!r.conf:!r.conf);
