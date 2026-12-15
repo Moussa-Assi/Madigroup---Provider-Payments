@@ -231,6 +231,9 @@ const EN={
 'Email ou palavra-passe errados':'Wrong email or password','Esta conta não tem acesso ao sistema de Prestadores.':'This account has no access to Provider Payments.',
 'Maputo Cidade':'Maputo City','Maputo Província':'Maputo Province','OUTRO':'OTHER'};
 const RX=[
+[/^Itens separados: (.+)$/,m=>`Items split: ${m[1].replace(/ itens/g,' items')}`],
+[/^(.+): não consegui ler os itens do PDF$/,m=>`${m[1]}: could not read the items in the PDF`],
+[/^(.+): itens somam (.+) vs fatura (.+) — verifique$/,m=>`${m[1]}: items add up to ${m[2]} vs invoice ${m[3]} — please check`],
 [/^Sem fatura correspondente: (.+)$/,m=>`No matching invoice: ${m[1]}`],
 [/^Mais de uma fatura com o mesmo número: (.+)$/,m=>`More than one invoice with that number: ${m[1]}`],
 [/^(\d+) ficheiro\(s\) anexado\(s\)(.*)$/,m=>`${m[1]} file(s) attached${m[2].replace(/(\d+) já estava\(m\) anexado\(s\)/,'$1 already attached')}`],
@@ -898,22 +901,49 @@ async function compress(f){if(!/^image\//.test(f.type)||f.type==='image/gif')ret
 async function onFiles(files){if(!canWrite&&!(cur.type==='trf'&&canTrack())&&!(cur.type==='task'&&canDesign()))return toast('Sem permissão');const pdfs=[];for(const f0 of files){try{if(!/^image\/|application\/pdf/.test(f0.type))throw new Error('só imagens ou PDF');toast('A preparar '+f0.name+'…');const f=await compress(f0);if(f.size>8*1024*1024)throw new Error('ficheiro acima de 8 MB');
  const path=`${cur.type==='trf'?'transfers':cur.type==='task'?'design':(cur.o.pid||'geral')}/${today().slice(0,7)}/${crypto.randomUUID()}${f.type==='application/pdf'?'.pdf':'.jpg'}`;const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;
  (cur.o.files=cur.o.files||[]).push({path,name:f0.name,type:f.type,size:f.size});toast(`Anexado (${Math.round(f.size/1024)} KB)`);if(cur.type==='inv'&&f.type==='application/pdf')pdfs.push({f0,file:cur.o.files[cur.o.files.length-1]})}catch(e){toast('Falhou: '+(e.message||e))}}await signFiles(cur.o.files);rerender();if(pdfs.length&&canWrite){if(pdfs.length>1&&!cur.o.id){readForm(cur.o);await bulkPdfs(pdfs)}else{await readInvPdf(pdfs[0].f0);repaint(invForm())}}}
+/* read the item table of a PRIMAVERA-style invoice PDF (Artigo · Descrição · Qtd · Un · Pr. Unitário · Desc. · IVA · Valor) */
+async function parsePdfItems(pdf){
+ const num=s=>parseFloat(String(s).replace(/[\s.](?=\d{3}(\D|$))/g,'').replace(/\s/g,'').replace(',','.'));
+ const NUM='\\d{1,3}(?:[ .]\\d{3})*,\\d{2,3}';
+ const RE=new RegExp(`^(.*?)\\s+(${NUM})\\s+([A-Za-zÀ-ú]{1,5}\\.?)\\s+(${NUM})\\s+(${NUM})\\s+(${NUM})\\s+(${NUM})$`);
+ const out=[];
+ for(let k=1;k<=pdf.numPages;k++){const pg=await pdf.getPage(k);const tc=await pg.getTextContent();
+  const it=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5]}));
+  const rows=[];for(const i of it.sort((a,b)=>b.y-a.y||a.x-b.x)){let r=rows.find(r=>Math.abs(r.y-i.y)<2.5);if(!r){r={y:i.y,c:[]};rows.push(r)}r.c.push(i)}
+  rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>r.c.sort((a,b)=>a.x-b.x));
+  let on=false,descX=null,artX=null,last=null;
+  for(const r of rows){const t=r.c.map(c=>c.s).join(' ').replace(/\s+/g,' ').trim();
+   if(!on){if(/Artigo/i.test(t)&&/Descri/i.test(t)&&/(Qtd|Quant)/i.test(t)){on=true;artX=(r.c.find(c=>/Artigo/i.test(c.s))||{}).x;descX=(r.c.find(c=>/Descri/i.test(c.s))||{}).x}continue}
+   if(/Documento Processado|Mercadoria|Quadro Resumo|Transporte|A transportar|Total \(/i.test(t)){on=false;last=null;continue}
+   const m=t.match(RE);
+   if(m){let head=m[1].trim(),code='';const first=r.c[0];if(descX!=null&&first&&first.x<descX-5&&!/\s/.test(first.s)){code=first.s;head=head.slice(first.s.length).trim()}
+    else{const g=head.match(/^(\S+)\s+(.*)$/);if(g&&/\d/.test(g[1])&&/^[A-Z0-9\/.\-]+$/.test(g[1])){code=g[1];head=g[2]}}
+    last={code,d:head,q:num(m[2]),u:m[3],p:num(m[4]),disc:num(m[5]),iva:num(m[6]),v:num(m[7])};out.push(last)}
+   else if(last&&!/\d+,\d{2}\s*$/.test(t)&&t.length<80)last.d+=' '+t}}
+ return out}
+async function importItems(inv,file){if(S.records.some(r=>r.invId===inv.id))return{skip:true};
+ await loadPdfJs();const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const L=await parsePdfItems(pdf);if(!L.length)return{n:0};
+ const sumV=L.reduce((s,l)=>s+l.v,0),sub=n(inv.sub),wv=sub*(1+n(inv.vat)/100),incl=L.some(l=>l.iva>0)&&Math.abs(sumV-wv)<=Math.abs(sumV-sub);
+ const lines=L.map(l=>{const net=incl?l.v/(1+l.iva/100):l.v;return{d:l.d,code:l.code||undefined,u:l.u,q:l.q,p:Math.round((l.q?net/l.q:net)*100)/100,net,listPrice:l.p,disc:l.disc||0,iva:l.iva}});
+ const r={pid:inv.pid,date:inv.date,status:(cat(inv.pid).final||[])[0]||cat(inv.pid).statuses[0],statusAt:inv.date,history:[{s:(cat(inv.pid).final||[])[0]||cat(inv.pid).statuses[0],at:inv.date}],company:inv.company||'',invId:inv.id,lines,files:[],title:inv.descr||('Fatura '+inv.no),notes:'Itens lidos do PDF da fatura '+inv.no};
+ if(inv.conf){r.conf=true;r.confAt=today();r.confBy=ME.nome||''}r.total=recTotal(r);await put('records',r);return{n:lines.length,diff:Math.round((r.total-sub)*100)/100}}
 /* bulk attach: match each file to an invoice by the invoice number in the file name */
-function invKey(no){const g=String(no||'').match(/\d+/g)||[];if(!g.length)return null;const last=g[g.length-1].replace(/^0+/,'');const yr=g.find(x=>/^20\d\d$/.test(x)&&x!==g[g.length-1]);return{k:last,yr}}
-function matchInv(name,IA){const base=name.replace(/\.[^.]+$/,'');const g=(base.match(/\d+/g)||[]).map(x=>x.replace(/^0+/,'')).filter(Boolean);const yrs=(base.match(/20\d\d/g)||[]);
+function invKey(no){const g=String(no||'').match(/\d+/g)||[];if(!g.length)return null;const isY=x=>/^20\d\d$/.test(x);const ng=g.filter(x=>!isY(x));const k=(ng.length?ng[ng.length-1]:g[g.length-1]).replace(/^0+/,'');const yr=g.find(x=>isY(x)&&x!==k);return{k,yr}}
+function matchInv(name,IA){const base=name.replace(/\.[^.]+$/,'');const g0=(base.match(/\d+/g)||[]).map(x=>x.replace(/^0+/,'')).filter(Boolean),yrs=g0.filter(x=>/^20\d\d$/.test(x));const g=g0.filter(x=>!/^20\d\d$/.test(x)).length?g0.filter(x=>!/^20\d\d$/.test(x)):g0;
  const last=g[g.length-1];let C=IA.filter(i=>{const k=invKey(i.no);return k&&k.k===last});
  if(!C.length)C=IA.filter(i=>{const k=invKey(i.no);return k&&k.k.length>=2&&g.includes(k.k)});
  if(C.length>1&&yrs.length)C=C.filter(i=>{const k=invKey(i.no);return !k.yr||yrs.includes(k.yr)});
  return C.length===1?C[0]:(C.length>1?'dup':null)}
 async function bulkAttach(pid,files){if(!canWrite)return toast('Sem permissão');if(!pid||pid==='painel')return toast('Abra primeiro um prestador');
- const IA=S.invoices.filter(i=>i.pid===pid);let ok=0,skip=0;const miss=[],dup=[];
+ const IA=S.invoices.filter(i=>i.pid===pid);let ok=0,skip=0;const miss=[],dup=[],items=[],warn=[];
  for(const f0 of files){const inv=matchInv(f0.name,IA);if(!inv){miss.push(f0.name);continue}if(inv==='dup'){dup.push(f0.name);continue}
-  if((inv.files||[]).some(x=>x.name===f0.name)){skip++;continue}
+  if((inv.files||[]).some(x=>x.name===f0.name)){skip++;if(f0.type==='application/pdf'&&!S.records.some(r=>r.invId===inv.id)){try{const R=await importItems(inv,f0);if(R.n)items.push(`${inv.no}: ${R.n} itens`)}catch(e){}}continue}
   try{if(!/^image\/|application\/pdf/.test(f0.type))throw new Error('só imagens ou PDF');const f=await compress(f0);if(f.size>8*1024*1024)throw new Error('ficheiro acima de 8 MB');
    const path=`${pid}/${today().slice(0,7)}/${crypto.randomUUID()}${f.type==='application/pdf'?'.pdf':'.jpg'}`;const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;
-   const o=clone(inv);o.files=[...(o.files||[]),{path,name:f0.name,type:f.type,size:f.size}];await put('invoices',o);ok++;toast(`${ok} / ${files.length} anexado(s)`)}catch(e){miss.push(f0.name+' ('+(e.message||e)+')')}}
- const msg=[`${ok} ficheiro(s) anexado(s)`];if(skip)msg.push(`${skip} já estava(m) anexado(s)`);if(dup.length)msg.push('Mais de uma fatura com o mesmo número: '+dup.join(', '));if(miss.length)msg.push('Sem fatura correspondente: '+miss.join(', '));
- if(dup.length||miss.length)alert(msg.map(x=>tr(x)).join('\n'));else toast(msg.join(' · '))}
+   const o=clone(inv);o.files=[...(o.files||[]),{path,name:f0.name,type:f.type,size:f.size}];await put('invoices',o);ok++;toast(`${ok} / ${files.length} anexado(s)`)}catch(e){miss.push(f0.name+' ('+(e.message||e)+')');continue}
+  if(f0.type==='application/pdf'){try{const R=await importItems(S.invoices.find(i=>i.id===inv.id)||inv,f0);if(R.n){items.push(`${inv.no}: ${R.n} itens`);if(Math.abs(R.diff)>1)warn.push(`${inv.no}: itens somam ${mt0(n(inv.sub)+R.diff)} vs fatura ${mt0(inv.sub)} — verifique`)}else if(R.n===0)warn.push(`${inv.no}: não consegui ler os itens do PDF`)}catch(e){warn.push(`${inv.no}: itens não lidos (${e.message||e})`)}}}
+ const msg=[`${ok} ficheiro(s) anexado(s)`];if(skip)msg.push(`${skip} já estava(m) anexado(s)`);if(items.length)msg.push('Itens separados: '+items.join(' · '));warn.forEach(w=>msg.push(w));if(dup.length)msg.push('Mais de uma fatura com o mesmo número: '+dup.join(', '));if(miss.length)msg.push('Sem fatura correspondente: '+miss.join(', '));
+ if(dup.length||miss.length||items.length||warn.length)alert(msg.map(x=>tr(x)).join('\n'));else toast(msg.join(' · '))}
 const URLS={};async function signFiles(F){const need=(F||[]).filter(f=>f.path&&!URLS[f.path]).map(f=>f.path);if(!need.length)return;const {data}=await sb.storage.from(BUCKET).createSignedUrls(need,3600*6);(data||[]).forEach(x=>{if(x.signedUrl)URLS[x.path]=x.signedUrl})}
 function rerender(){if(!cur)return;if(cur.type==='trf'){refreshTr();return}if(cur.type==='rec')refreshRec();else if(cur.type==='inv')refreshInv();else if(cur.type==='task'){readForm(cur.o);repaint(taskForm())}else if(cur.type==='prov'||cur.type==='pay'){readForm(cur.o);repaint(cur.type==='prov'?provForm():payForm())}}
 
