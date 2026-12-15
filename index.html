@@ -169,6 +169,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'Materiais / compras':'Materials / purchases','Compra':'Purchase','Compras':'Purchases','Recebido':'Received','Material / descrição':'Material / description','Nº orçamento':'Quote no.',
 '💾 Guardar':'💾 Save','Abrir o extrato':'Open the statement',
 'Resumo por empresa':'Summary by company','Linhas':'Lines',
 'Valor acordado a pagar (MT, com IVA)':'Agreed amount to pay (MT, with VAT)',
@@ -371,6 +372,8 @@ const CATS={
   fields:[['title','Serviço','full'],['location','Local / loja'],['warranty','Garantia até','date']]},
  subscricao:{label:'Subscrição / software',noun:'Mensalidade',plural:'Mensalidades',statuses:['Pendente','Serviço recebido','Problema'],final:['Serviço recebido'],
   fields:[['vehicle','Viatura (matrícula)','list:vehicles'],['period','Mês','month'],['title','Descrição']]},
+ materiais:{label:'Materiais / compras',noun:'Compra',plural:'Compras',statuses:['Pedido','Recebido','Problema'],final:['Recebido'],
+  fields:[['title','Material / descrição','full'],['location','Local / loja'],['quote','Nº orçamento']]},
  comissao:{label:'Transporte Shoprite (%)',noun:'Envio Shoprite',plural:'Envios Shoprite',statuses:['A caminho','Entregue','Problema'],final:['Entregue'],
   fields:[['sinv','Fatura Shoprite nº'],['province','Província','sel:provinces'],['base','Valor da fatura Shoprite (MT)','num'],['pct','% do transportador','num']]}
 };
