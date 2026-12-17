@@ -169,6 +169,7 @@ tr.done td{opacity:.55}tr.done td.cf{opacity:1}td.cf input{width:18px;height:18p
 /* ---------- languages (EN / PT) — one switch, the screen shows one language only ---------- */
 const LANG=(()=>{try{return localStorage.getItem('pp_lang')||'en'}catch{return'en'}})();
 const EN={
+'➕ Novo item na tabela…':'➕ New price-table item…','Escolha a origem e o destino antes de criar um item':'Choose origin and destination before creating an item','Novo item: escreva o nome e o preço unit.':'New item: enter the name and unit price',
 'Um pagamento por empresa (ex.: um cheque para cada empresa)':'One payment per company (e.g. one cheque for each company)','Nº cheque / referência':'Cheque no. / reference','nº cheque':'cheque no.','Indique o valor pago de cada empresa':'Enter the amount paid for each company','Uma empresa tem valor maior que as suas faturas':'One company is paying more than its invoices','Total das faturas':'Invoices total',
 'Valor total do documento (partilhado)':'Full document amount (shared)',
 'Nº nosso doc.':'Our doc. no.','Tipo / conferência':'Type / check','🔎 Talão, ref ou nosso doc.':'🔎 Slip, ref or our doc.','🔎 Ref ou descrição':'🔎 Ref or description','nº PHC':'PHC no.','Este extrato mistura movimentos já faturados e não faturados — faça um extrato para cada grupo':'This statement mixes invoiced and not-invoiced entries — make one statement per group',
@@ -262,6 +263,7 @@ const RX=[
 [/^⇄ (\d+) talões$/,m=>`⇄ ${m[1]} slips`],
 [/^(.+) \(doc\. partilhado\)$/,m=>`${m[1]} (shared doc.)`],
 [/^(\d+) fatura\(s\)$/,m=>`${m[1]} invoice(s)`],
+[/^Ao gravar, este item e o preço unit\. ficam na tabela da rota (.+)$/,m=>`On save, this item and unit price are added to the ${m[1]} price table`],
 [/^📄 Valor acordado a pagar · (\d+) (trabalho|fatura)\(s\)$/,m=>`📄 Agreed amount to pay · ${m[1]} ${m[2]==='trabalho'?'job(s)':'invoice(s)'}`],
 [/^Em aberto (.+) · desconto (.+)$/,m=>`Outstanding ${m[1]} · discount ${m[2]}`],
 [/^(\d+) fatura\(s\) em aberto · com IVA$/,m=>`${m[1]} open invoice(s) · with VAT`],
@@ -676,7 +678,7 @@ function itemOpts(r){const rt=routeOf(r);const its=[...new Set(S.rates.filter(x=
 function linesHTML(r){const tr=prov(r.pid).cat==='transporte',its=tr?itemOpts(r):[];
  const past=[...new Set(S.records.filter(x=>x.pid===r.pid).flatMap(x=>(x.lines||[]).map(l=>l.d)).filter(Boolean))].slice(0,200);
  const rows=(r.lines||[]).map((l,i)=>{const rate=tr&&l.item?rateFor(r.pid,routeOf(r),l.item,r.date):null;const d=rate&&n(l.p)!==n(rate.price);
-  return`<tr><td style="width:${tr?'26%':'44%'}">${tr?`<select data-l="${i}" data-lk="item"><option value="">— item da tabela —</option>${its.map(x=>`<option ${l.item===x?'selected':''}>${esc(x)}</option>`).join('')}</select><input data-l="${i}" data-lk="d" placeholder="descrição" value="${esc(l.d||'')}" style="margin-top:4px">`:`<input data-l="${i}" data-lk="d" list="dl-past" value="${esc(l.d||'')}" placeholder="descrição">`}</td>
+  return`<tr><td style="width:${tr?'26%':'44%'}">${tr?`<select data-l="${i}" data-lk="item"><option value="">— item da tabela —</option>${its.map(x=>`<option ${l.item===x?'selected':''}>${esc(x)}</option>`).join('')}${canWrite?`<option value="__new" ${l.item==='__new'?'selected':''}>➕ Novo item na tabela…</option>`:''}</select><input data-l="${i}" data-lk="d" placeholder="${l.item==='__new'?'nome do item (ex.: SACOS)':'descrição'}" value="${esc(l.d||'')}" style="margin-top:4px">${l.item==='__new'?`<div class="sub" style="color:#1d4ed8;margin-top:3px">Ao gravar, este item e o preço unit. ficam na tabela da rota ${esc(routeOf(r)||'—')}</div>`:''}`:`<input data-l="${i}" data-lk="d" list="dl-past" value="${esc(l.d||'')}" placeholder="descrição">`}</td>
   <td><input data-l="${i}" data-lk="q" inputmode="decimal" value="${esc(l.q??'')}" placeholder="qtd"></td><td><input data-l="${i}" data-lk="p" inputmode="decimal" value="${esc(l.p??'')}" placeholder="preço unit."></td>
   <td class="num">${mt0(n(l.q)*n(l.p))}${rate?`<div class="sub ${d?'diff':''}">tabela ${mt0(rate.price)}</div>`:''}</td><td><button class="btn link sm" data-act="rmLine" data-i="${i}" aria-label="Remover linha">×</button></td></tr>`}).join('');
  const e=expected(r),t=recTotal(r);
@@ -704,7 +706,11 @@ function repaint(html){const k=keyOf(document.activeElement),pos=document.active
 const later=f=>setTimeout(f,0);
 function refreshRec(){readForm(cur.o);readLines();readOD();repaint(recForm())}
 function readLines(){for(const el of $('#dBody').querySelectorAll('[data-l]')){const l=cur.o.lines[+el.dataset.l];if(!l)continue;const k=el.dataset.lk;l[k]=k==='q'||k==='p'?(el.value===''?'':n(el.value)):el.value}}
-async function saveRec(){readForm(cur.o);readLines();readOD();const r=cur.o;r.ourdocs=(r.ourdocs||[]).filter(x=>x.tid||x.n||n(x.a));const DOCS=r.ourdocs,wasConf=!!(r.id&&S.records.find(x=>x.id===r.id)?.conf);const key0=String(r.slip||r.ref||'').trim();if(prov(r.pid).cat==='transporte'&&key0)delete r.ourdocs;else{r.ourdocs=r.ourdocs.filter(x=>x.n);r.ourdocs.forEach(x=>delete x.tid);if(!r.ourdocs.length)delete r.ourdocs}delete r.ourdoc;r.check=!!$('#dBody [data-k=check]')?.checked;if(r.conf){if(!r.confAt){r.confAt=today();r.confBy=ME.nome||''}}else{delete r.conf;delete r.confAt;delete r.confBy}
+async function saveRec(){readForm(cur.o);readLines();readOD();const r=cur.o;
+ if((r.lines||[]).some(l=>l.item==='__new')){const rt=routeOf(r);if(!rt)return toast('Escolha a origem e o destino antes de criar um item');
+  for(const l of r.lines.filter(l=>l.item==='__new')){const it=String(l.d||'').trim().toUpperCase();if(!it||!n(l.p))return toast('Novo item: escreva o nome e o preço unit.');
+   if(!S.rates.some(x=>x.pid===r.pid&&x.route===rt&&x.item===it)){try{await put('rates',{pid:r.pid,route:rt,item:it,per:'cx',price:n(l.p),from:r.date||today(),note:'Criado a partir do envio '+(r.slip||r.ref||'')});log(r.pid,`Preço ${rt} ${it} = ${mt(n(l.p))} desde ${dd(r.date||today())} (novo item)`)}catch(e){return fail(e)}}
+   l.item=it}}r.ourdocs=(r.ourdocs||[]).filter(x=>x.tid||x.n||n(x.a));const DOCS=r.ourdocs,wasConf=!!(r.id&&S.records.find(x=>x.id===r.id)?.conf);const key0=String(r.slip||r.ref||'').trim();if(prov(r.pid).cat==='transporte'&&key0)delete r.ourdocs;else{r.ourdocs=r.ourdocs.filter(x=>x.n);r.ourdocs.forEach(x=>delete x.tid);if(!r.ourdocs.length)delete r.ourdocs}delete r.ourdoc;r.check=!!$('#dBody [data-k=check]')?.checked;if(r.conf){if(!r.confAt){r.confAt=today();r.confBy=ME.nome||''}}else{delete r.conf;delete r.confAt;delete r.confBy}
  r.lines=(r.lines||[]).filter(l=>l.d||l.item||n(l.q)||n(l.p));r.total=recTotal(r);
  if(!r.pid)return toast('Escolha o prestador');const old=r.id&&S.records.find(x=>x.id===r.id);
  if(!old||old.status!==r.status){r.history=[...(r.history||[]),{s:r.status,at:today()}];r.statusAt=today()}
